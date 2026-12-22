@@ -1,4 +1,17 @@
-# SmartThing · Infinite Why, Infinite Haiku and Random Trivia
+<p align="center">
+  <img src="assets/smartthing-logo.svg" width="144" alt="SmartThing">
+</p>
+
+# SmartThing
+
+**Give a device a budget, and it can buy intelligence.**
+
+SmartThing is part of the [Mainstay family](https://mainstay.safebox.dev/product-family/).
+You can top it up from OakGate over Bluetooth. It pays [Clear402](https://trbouma.github.io/clear402/)
+for each answer over Wi-Fi and keeps the change for the next request.
+
+## Infinite Why, Infinite Haiku and Random Trivia
+
 
 Ask a question, then select **Why?**
 to explore the cause behind each answer. Or give **Infinite Haiku** an opening

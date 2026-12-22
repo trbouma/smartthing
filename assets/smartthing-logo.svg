@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
+  <title id="title">SmartThing</title>
+  <desc id="desc">A blue device shaped like a speech bubble smiles with a mint eye and an amber spark.</desc>
+  <path fill="#2f66d8" d="M150 64h212c64 0 112 48 112 112v112c0 64-48 112-112 112H246l-91 65c-13 9-31 0-31-16v-52c-52-12-86-54-86-109V176C38 112 86 64 150 64Z"/>
+  <rect x="78" y="104" width="356" height="256" rx="78" fill="#102e5c"/>
+  <rect x="158" y="165" width="46" height="82" rx="23" fill="#63e1c6"/>
+  <path fill="#ffbd42" d="M327 128c12 49 27 64 76 76-49 12-64 27-76 76-12-49-27-64-76-76 49-12 64-27 76-76Z"/>
+  <path d="M192 285q53 54 112 6" fill="none" stroke="#63e1c6" stroke-width="26" stroke-linecap="round"/>
+</svg>
