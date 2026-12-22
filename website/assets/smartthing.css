@@ -1,0 +1,60 @@
+:root {
+  --md-primary-fg-color: #102e5c;
+  --md-accent-fg-color: #2458bf;
+  --md-typeset-a-color: #2458bf;
+  --md-text-font: system-ui, sans-serif;
+}
+.md-header__button.md-logo img { height: 1.8rem; width: 1.8rem; }
+.md-typeset .intro {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr;
+  align-items: center;
+  gap: 2rem;
+  padding: 1.5rem 0 2rem;
+}
+.md-typeset .intro h1 {
+  color: #102e5c;
+  font-size: clamp(1.8rem, 4.6vw, 3.25rem);
+  font-weight: 780;
+  letter-spacing: -.045em;
+  line-height: 1.07;
+  margin: .5em 0;
+  text-wrap: balance;
+}
+.eyebrow, .status, .remaining {
+  font-size: .66rem;
+  font-weight: 700;
+  letter-spacing: .09em;
+  text-transform: uppercase;
+}
+.eyebrow { color: #2458bf; }
+.md-typeset .intro .md-button { font-size: .73rem; margin: .4rem .25rem 0 0; padding: .65em 1em; border-radius: .45rem; }
+.md-typeset .demo {
+  width: 100%;
+  max-width: none;
+  background: radial-gradient(circle at 50% 35%, #e3f8f8, #e6eeff);
+  border-radius: 1.25rem;
+  padding: 2rem .65rem 1rem;
+  margin: 0;
+}
+.md-typeset .demo figcaption { font-size: .65rem; color: #344e72; margin: 1.3rem auto 0; max-width: 15rem; }
+.device {
+  max-width: 15rem;
+  margin: auto;
+  padding: .45rem;
+  background: #283e61;
+  border-radius: 2rem;
+  box-shadow: 0 .25rem #102038, 0 .9rem 1.8rem #173b7833;
+}
+.display { border-radius: 1.65rem; background: #061629; color: white; padding: 1.1rem .55rem .65rem; text-align: center; }
+.status { display: flex; align-items: center; justify-content: center; gap: .35rem; }
+.status img { width: 1.55rem; }
+.md-typeset .display p { font: .9rem/1.65 Georgia, serif; margin: 1.65rem 0; }
+.remaining { color: #63e1c6; }
+.key { background: #ffbd42; color: #071d38; font-size: .75rem; font-weight: 700; padding: .65rem .2rem; border-radius: 1rem; margin-top: .75rem; }
+.steps { display: grid; grid-template-columns: repeat(3,1fr); gap: 1.5rem; }
+.steps > div { border-top: .16rem solid #2f66d8; }
+.md-typeset .steps h3 { color: #102e5c; margin-top: .75rem; font-weight: 700; }
+@media (max-width: 46em) {
+  .md-typeset .intro, .steps { grid-template-columns: 1fr; gap: 1rem; padding: 0; }
+}

@@ -1,0 +1,85 @@
+# 001 — Funded Things
+
+**22 December 2026 · Working prototype · Waveshare ESP32-S3 Touch AMOLED 1.8**
+
+[Visitor overview](../website/milestone-001.md) · [Build and recovery guide](../README.md) · [Clear402 walletless funded agents](https://trbouma.github.io/clear402/milestone-006/)
+
+## The milestone
+
+A person can hand someone a device with a finite budget for AI requests.
+The device can carry that value, purchase an answer, save the change and
+receive more value from a nearby phone. The recipient does not need an
+account with the model provider. The person who funds the device can walk
+away with their phone.
+
+This extends the funded agent pattern into a physical object. The first
+application is a pocket display. A button press or an explicitly enabled
+idle timer can initiate a purchase. The funding decision and the decision
+to use the service happen at different times, on different devices.
+
+## What we demonstrated
+
+| Evidence | Scope |
+| --- | --- |
+| Live prototype | A Waveshare device used prepaid Inference Credits to obtain LLM responses through Clear402 over Wi-Fi, retained change for subsequent requests and accepted a nearby OakGate Android top-up over Bluetooth. |
+| Implemented and tested in software | Active and reserve token selection, combined payments with one change token, interrupted purchase recovery, balance accounting and display controls. See [the integration commit](https://github.com/trbouma/smartthing/commit/34607435e3bb94dd0216d04f926a22a092b49080). |
+| Pending hardware checks | The CrowPanel 5.79-inch E-Paper application and diagnostic build compile. Confirm the display, buttons and offer check on the physical board before loading value. |
+
+The live demonstration establishes the purchase and refill loop. It does
+not establish battery life, production security, large-scale reliability
+or the accuracy of generated answers.
+
+## One purchase, end to end
+
+1. A treasury authorizes Inference Credits at [Clear Brazil](https://brazil-mint.safebox.dev/v1/info).
+   OakGate issues a Cashu bearer token from the funder's existing balance.
+2. During a local transfer, the sender compares the pairing code and both
+   parties check the amount and receipt. The device saves the token. An
+   empty device uses it immediately as its active balance. Otherwise it
+   enters the reserve queue.
+3. SmartThing checks the [Clear402 offer](https://compute.safebox.dev/api/terms?route=inference-mistral)
+   against the [pinned contract](../include/contract.h). The pilot expects
+   one Inference Credit from the specified mint, unit and keyset for Mistral
+   Small 3.2 through OpenRouter. Another credit from the same mint is not interchangeable.
+4. The device presents the selected token or tokens to Clear402. The service
+   handles the upstream credentials. The device has no model-provider key.
+5. SmartThing checks the settled receipt and verifies the expected asset,
+   change amount and token structure. With two credits tendered, one buys
+   the response and one comes back as a replacement token. With one credit
+   tendered, there is no change. These figures illustrate the arithmetic.
+6. The device saves the new state before continuing. It removes only the
+   submitted reserves. When no spendable budget remains, purchases stop.
+
+### Recovery and limits
+
+Standalone mode keeps the pending operation and latest state on the board.
+Tethered mode uses an encrypted journal on the Mac. On interruption, use
+the existing receipt or resume the same purchase. A missing response is
+not evidence that no payment took place. An unresolved payment pauses
+automatic purchases. Never spend a copied token or restore an older balance.
+
+The pilot accepts up to 100 credits per tender. The reserve queue holds up
+to eight tokens within 8,192 encoded bytes. The [selection logic](../include/tender.h)
+leaves reserves that do not fit for later. A new top-up can extend the
+device's budget. This mechanism limits prepaid spending but does not
+control which topics the device may discuss.
+
+### Trust boundaries
+
+- A Bluetooth receipt confirms local storage. Only the mint can establish
+  whether the proofs are spendable. Clear402 is trusted to return fresh change.
+- Standalone startup needs no passphrase. The local encryption key resides
+  alongside the encrypted data in flash. Physical access can expose credits
+  and Wi-Fi credentials. Keep the test budget small.
+- Prompts leave the device. The service operator maintains upstream access
+  and may incur costs. Accountless use on the device does not guarantee anonymity.
+- Hourly Trivia is opt-in. Each idle hour can spend one credit, up to 24
+  automatic purchases a day. Manual purchases are additional.
+
+## Next experiment
+
+Give someone a small prepaid device and observe whether they can identify
+the price, distinguish a free page turn from a purchase, see the remaining
+budget and refill it without assistance. Measure battery life and recovery
+after interrupted Wi-Fi separately. A classroom display or a field sensor
+would be a new application of the pattern, not a result of this pilot.

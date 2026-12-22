@@ -1,0 +1,30 @@
+site_name: SmartThing
+site_description: A pocket device that pays for AI answers with prepaid credits and receives top-ups from a nearby phone.
+site_url: https://trbouma.github.io/smartthing/
+repo_url: https://github.com/trbouma/smartthing
+repo_name: trbouma/smartthing
+docs_dir: website
+theme:
+  name: material
+  logo: assets/smartthing-logo.svg
+  favicon: assets/smartthing-logo.svg
+  font: false
+  palette:
+    primary: custom
+    accent: custom
+  features:
+    - navigation.tabs
+    - navigation.footer
+    - content.code.copy
+extra_css:
+  - assets/smartthing.css
+markdown_extensions:
+  - attr_list
+  - md_in_html
+  - admonition
+  - pymdownx.superfences
+nav:
+  - Home: index.md
+  - "001 · Funded Things": milestone-001.md
+  - Try SmartThing: try.md
+  - Mainstay family: https://mainstay.safebox.dev/product-family/#smartthing

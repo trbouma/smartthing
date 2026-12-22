@@ -1,0 +1,67 @@
+---
+title: SmartThing
+hide:
+  - navigation
+  - toc
+---
+
+<div class="intro">
+<div>
+<p class="eyebrow">SmartThing &nbsp; / &nbsp; Mainstay</p>
+<h1>Give a device a budget, and it can buy intelligence.</h1>
+<p>Ask a question. Read the answer. Press <strong>Why?</strong> to go one step deeper. SmartThing pays one credit for each new answer and keeps the change for the next one.</p>
+<a class="md-button md-button--primary" href="milestone-001/">Explore Funded Things</a>
+<a class="md-button" href="try/">Try the prototype</a>
+</div>
+<figure class="demo">
+<div class="device">
+<div class="display">
+<div class="status"><img src="assets/smartthing-logo.svg" alt="">Infinite Haiku</div>
+<p>First snow on the path<br>Two foxes cross in silence<br>Before I turn back</p>
+<div class="remaining">9 credits left</div>
+<div class="key">Next haiku &nbsp; · &nbsp; 1 credit</div>
+</div>
+</div>
+<figcaption>Illustration after one purchase from a ten-credit budget</figcaption>
+</figure>
+</div>
+
+## How a pocket device pays its way
+
+<div class="steps" markdown>
+<div markdown>
+
+### 01 &nbsp; Fund it
+
+Send prepaid Inference Credits from the OakGate Android wallet over Bluetooth. Once set up, the device can work without the phone or a computer.
+
+</div>
+<div markdown>
+
+### 02 &nbsp; Ask it
+
+SmartThing checks the price over Wi-Fi. When you buy an answer, Clear402 sends the request to an AI model and returns the result and any change.
+
+</div>
+<div markdown>
+
+### 03 &nbsp; Top it up
+
+At zero credits, purchases stop. Bring the phone back to add more. You can also add credits before the balance runs out.
+
+</div>
+</div>
+
+## Three ways to spend a credit
+
+**Infinite Why** follows a question from one explanation to the next. Start with “Why is the sky blue?” and see where the next five questions take you.
+
+**Infinite Haiku** carries an image from the last poem into a new one. A snowy path might become a moonlit garden.
+
+**Random Trivia** brings up a new fact on demand. In optional hourly mode the device can buy another fact after an idle hour. Leave that mode off for manual spending only.
+
+## What we proved
+
+A working ESP32-S3 prototype bought AI responses with its own prepaid credits and received a local top-up from a phone. The person using it needed no AI provider login, subscription or API key. Wi-Fi is still required for answers.
+
+[Read milestone 001](milestone-001.md) · [Explore the source code](https://github.com/trbouma/smartthing) · [Meet the Mainstay family](https://mainstay.safebox.dev/product-family/#smartthing)
