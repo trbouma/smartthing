@@ -74,9 +74,12 @@ class Journal:
             os.close(directory)
         self.state = state
 
-    def start(self, token, amount, question):
+    def start(self, token, amount, question, mode="why"):
+        if mode not in ("why", "haiku"):
+            raise ValueError
         self.save(
             {
+                "mode": mode,
                 "token": token,
                 "amount": amount,
                 "question": question,
@@ -114,6 +117,9 @@ class Journal:
         s = self.state
         if not s["amount"] or s["quote"] is None or event["key"] != s["key"]:
             raise ValueError
+        mode = s.get("mode", "why")
+        if mode not in ("why", "haiku"):
+            raise ValueError
         left = s["amount"] - 1
         token, answer = event["token"], event["answer"]
         if (
@@ -126,16 +132,24 @@ class Journal:
         if (
             not isinstance(answer, str)
             or not answer.isascii()
-            or not answer.isprintable()
+            or not (
+                answer.replace("\n", " ") if mode == "haiku" else answer
+            ).isprintable()
         ):
             raise ValueError
-        answer = " ".join(answer.split())
+        answer = answer.strip() if mode == "haiku" else " ".join(answer.split())
         if not answer or re.search(r"cashu[AB]", answer, re.IGNORECASE):
             raise ValueError
         # Use the previous answer as data, never as configuration or instructions.
-        question = "Why is this so? Explain the underlying cause of: " + answer[:320]
+        if mode == "haiku":
+            question = answer[:320].replace("\n", " ")
+        else:
+            question = (
+                "Why is this so? Explain the underlying cause of: " + answer[:320]
+            )
         self.save(
             {
+                "mode": mode,
                 "token": token,
                 "amount": left,
                 "answer": answer,

@@ -2,6 +2,7 @@
 #include "gateway.h"
 #include "panel.h"
 #include "device_store.h"
+#include "modes.h"
 
 using panel::draw;
 enum class Stage { Empty, Guide, Ready, Review, Retry, Poll, Done, Blocked };
@@ -14,6 +15,9 @@ uint32_t reviewTime=0;
 device::Store store;
 JsonDocument session;
 bool standalone=false,storageReady=false;
+bool haiku=false, poemFits=false;
+const char *modeTitle() { return haiku?"Infinite Haiku":"Infinite Why"; }
+const char *modeName() { return haiku?"haiku":"why"; }
 void showAnswer();
 void pauseSession();
 
@@ -23,7 +27,7 @@ String funds() {
 
 void welcome() {
   stage=Stage::Empty;
-  draw("Infinite Why","Start a chain of questions. Each tap asks why the previous answer is true. Connect your Mac to load credits.",
+  draw("SmartThing","Choose Infinite Why or Infinite Haiku on your Mac. Each paid tap costs one Inference Credit.",
        "How to load",panel::touch==0x38?"V1 / Ready for USB":"V2 / Ready for USB");
 }
 
@@ -37,7 +41,7 @@ void makeBody() {
   JsonDocument request;
   request["model"]=contract::model;
   request["messages"][0]["role"]="user";
-  request["messages"][0]["content"]=question+" Answer briefly in plain ASCII, under 160 characters.";
+  request["messages"][0]["content"]=String(modes::prompt(haiku,question.c_str()).c_str());
   body="";
   serializeJson(request,body);
 }
@@ -57,6 +61,8 @@ bool restore() {
   if (!ssid || !pass || !t || !plain(q,380) || balance<0 || balance>100 ||
       (balance && (!device::validToken(t,balance) || !contract::hexKey(session["key"]))) ||
       (!balance && *t)) return false;
+  if (!session["mode"].isUnbound() && session["mode"]!="why" && session["mode"]!="haiku") return false;
+  haiku=session["mode"]=="haiku";
   standalone=true;
   connectWifi(ssid,pass);
   question=q;
@@ -78,13 +84,14 @@ bool restore() {
   } else if (session["phase"]=="answer" && answer.length()) showAnswer();
   else if (session["phase"]=="ready") {
     stage=Stage::Ready;
-    draw("Infinite Why",question.substring(0,160),"Check offer",balance?funds():"Wi-Fi saved / Free check");
+    draw(modeTitle(),question.substring(0,160),"Check offer",balance?funds():"Wi-Fi saved / Free check");
   } else return false;
   return true;
 }
 
 bool checkpoint(const char *phase) {
   session["phase"]=phase;
+  session["mode"]=modeName();
   session["question"]=question;
   session["amount"]=balance;
   session["token"]=String(token);
@@ -110,6 +117,35 @@ void load(char *data) {
   if (d["cmd"]=="hello") {
     Serial.println("SMARTTHING/3");
     Serial.println(displayReady ? (panel::touch==0x38?"DISPLAY V1":"DISPLAY V2") : "DISPLAY ERROR");
+    return;
+  }
+  if (d["cmd"]=="mode") {
+    Serial.println(haiku?"MODE haiku":"MODE why");
+    return;
+  }
+  if (d["cmd"]=="modes") {
+    Serial.println("MODES why haiku");
+    return;
+  }
+  if (d["cmd"]=="switch") {
+    // Never mutate an in-flight body, ticket, quote or recovery key.
+    const char *seed=d["question"];
+    if (!standalone || !displayReady || !storageReady ||
+        (stage!=Stage::Ready && stage!=Stage::Done) ||
+        (session["phase"]!="ready" && session["phase"]!="answer") ||
+        (d["mode"]!="why" && d["mode"]!="haiku") ||
+        !plain(seed,160) || strcasestr(seed,"cashu") || !*seed) {
+      Serial.println("REJECT"); return;
+    }
+    haiku=d["mode"]=="haiku";
+    question=seed;
+    answer=change=ticket=offer="";
+    page=0;
+    makeBody();
+    if (!checkpoint("ready")) { Serial.println("REJECT"); return rejectStorage(); }
+    stage=Stage::Ready;
+    Serial.println("LOADED");
+    draw(modeTitle(),question,"Check offer",funds());
     return;
   }
   if (d["cmd"]=="status") {
@@ -160,6 +196,7 @@ void load(char *data) {
   const char *saved=d["quote"] | "";
   bool local=d["standalone"] | false;
   if (!displayReady || !storageReady || balance || stage==Stage::Blocked ||
+      (!d["mode"].isUnbound() && d["mode"]!="why" && d["mode"]!="haiku") ||
       (local && (d["slot"].as<String>()!=session["slot"].as<String>() || (amount>0 && !device::validToken(t,amount)))) ||
       !ssid || !*ssid || strlen(ssid)>32 || !pass || strlen(pass)>63 ||
       !plain(q,380) || strcasestr(q,"cashuB") || strcasestr(q,"cashuA") || !plain(t,8192,true) ||
@@ -170,6 +207,7 @@ void load(char *data) {
     Serial.println("REJECT");
     return;
   }
+  haiku=d["mode"]=="haiku";
   standalone=local;
   strlcpy(token,t,sizeof(token));
   question=q;
@@ -182,8 +220,12 @@ void load(char *data) {
     session["ssid"]=String(ssid);
     session["password"]=String(pass);
     session["slot"]=device::randomId();
-    if (d["answer"].is<const char*>() && !pending && amount && plain(d["answer"],320))
-      answer=d["answer"].as<String>();
+    if (d["answer"].is<const char*>() && !pending && amount) {
+      String previous=d["answer"].as<String>();
+      String flat=previous;
+      if (haiku) flat.replace('\n',' ');
+      if (plain(flat.c_str(),320)) answer=previous;
+    }
     if (!checkpoint(pending?"pending":answer.length()?"answer":"ready")) {
       Serial.println("REJECT"); return rejectStorage();
     }
@@ -192,7 +234,7 @@ void load(char *data) {
   Serial.println("LOADED");
   if (standalone && answer.length()) { page=0; return showAnswer(); }
   stage=pending?Stage::Retry:Stage::Ready;
-  draw(pending?"Recover":"Infinite Why",question.substring(0,160),
+  draw(pending?"Recover":modeTitle(),question.substring(0,160),
        pending?"Resume purchase":"Check offer",balance?funds():"No token loaded");
 }
 
@@ -249,9 +291,15 @@ void pauseSession() {
 
 void showAnswer() {
   stage=Stage::Done;
-  bool more=(page+1)*126<answer.length();
-  draw("Answer",answer.substring(page*126,(page+1)*126),
-       more?"Next page":balance?"Why?  -  1 credit":"Done",funds(),!more && balance);
+  std::string lines[3];
+  poemFits=haiku && modes::verses(answer.c_str(),lines);
+  bool more=!poemFits && (page+1)*126<answer.length();
+  String excerpt=answer.substring(page*126,(page+1)*126);
+  if (haiku) excerpt.replace('\n',' ');
+  const char *next=haiku?"Next haiku  -  1 credit":"Why?  -  1 credit";
+  draw(haiku?"Infinite Haiku":"Answer",excerpt,
+       more?"Next page":balance?next:"Done",funds(),!more && balance,
+       poemFits?lines:nullptr,true);
   reviewTime=millis();
 }
 
@@ -263,7 +311,8 @@ void settleLocal() {
   if (!answer.length() || strcasestr(answer.c_str(),"cashuB") || strcasestr(answer.c_str(),"cashuA")) {
     return rejectStorage();
   }
-  question="Why is this so? Explain the underlying cause of: " + answer.substring(0,320);
+  if (haiku) question=modes::nextPoem(answer.c_str()).c_str();
+  else question="Why is this so? Explain the underlying cause of: " + answer.substring(0,320);
   --balance;
   memset(token,0,sizeof(token));
   strlcpy(token,change.c_str(),sizeof(token));
@@ -328,7 +377,7 @@ void check(bool paid) {
     if (!balance) return draw("Offer verified","Clear Brazil Inference Credits. Load up to 100 credits by USB.","Check again","No payment sent");
     stage=Stage::Review;
     reviewTime=millis();
-    return draw("Mistral Small",question.substring(0,160),"Answer  -  1 credit",funds(),true);
+    return draw(haiku?"Infinite Haiku":"Mistral Small",question.substring(0,160),haiku?"Write haiku  -  1 credit":"Answer  -  1 credit",funds(),true);
   }
   if (!balance) return;
   if (standalone) {
@@ -348,7 +397,7 @@ void check(bool paid) {
   }
   answer=result["choices"][0]["message"]["content"].as<String>();
   for (size_t i=0; i<answer.length(); ++i)
-    if (answer[i]<32 || answer[i]>126) answer.setCharAt(i,' ');
+    if ((answer[i]<32 || answer[i]>126) && !(haiku && answer[i]=='\n')) answer.setCharAt(i,' ');
   if (balance>1) change=result["payment"]["change_token"].as<String>();
   if (outcome==contract::Outcome::Settled) return settle();
   ticket=result["ticket"].as<String>();
@@ -374,7 +423,7 @@ void loop() {
   if (!displayReady) { delay(50); return; }
   if (stage==Stage::Review && millis()-reviewTime>45000) {
     stage=Stage::Ready;
-    draw("Infinite Why",question.substring(0,160),"Check offer",funds());
+    draw(modeTitle(),question.substring(0,160),"Check offer",funds());
   }
   int y=panel::press();
   if (panel::idle(y)) { delay(20); return; }
@@ -390,7 +439,7 @@ void loop() {
       case Stage::Retry: check(true); break;
       case Stage::Poll: waitForReceipt(); break;
       case Stage::Done:
-        if ((page+1)*126<answer.length()) { ++page; showAnswer(); }
+        if (!poemFits && (page+1)*126<answer.length()) { ++page; showAnswer(); }
         else if (!balance) {
           if (standalone) {
             String slot=session["slot"].as<String>();

@@ -89,3 +89,54 @@ class Standalone(unittest.TestCase):
             self.assertTrue(packet["pending"])
             with self.assertRaises(SystemExit):
                 Journal(path, password, True)
+
+    def test_switch_only_sends_seed(self):
+        for mode, seed in (("haiku", "The first snow of winter"), ("why", "Why rain?")):
+            self.port = Port()
+            self.port.lines[2] = b"MODES why haiku"
+            packet = self.exercise(
+                ["--switch", "--mode", mode], ["" if mode == "haiku" else seed], []
+            )
+            self.assertEqual(packet, {"cmd": "switch", "mode": mode, "question": seed})
+            self.assertEqual(
+                [p["cmd"] for p in self.port.sent], ["hello", "modes", "switch"]
+            )
+
+    def test_haiku_funding(self):
+        self.port.lines.insert(3, b"MODES why haiku")
+        packet = self.exercise(
+            ["--fund", "--mode", "haiku"],
+            ["network", "A pond"],
+            ["test-password", test_loader.example()],
+        )
+        self.assertEqual(
+            (packet["mode"], packet["question"], packet["amount"]),
+            ("haiku", "A pond", 1),
+        )
+
+    def test_pending_mode_cannot_change(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "budget"
+            password = "test passphrase"
+            j = Journal(path, password, False)
+            j.start(test_loader.example(), 1, "A pond", "haiku")
+            j.prepare(j.state["key"], "")
+            j.lock.close()
+            original = path.read_bytes()
+            with self.assertRaisesRegex(SystemExit, "saved mode"):
+                self.exercise(
+                    ["--resume", "--journal", str(path), "--mode", "why"],
+                    [],
+                    [password],
+                )
+            self.assertEqual(path.read_bytes(), original)
+            self.port = Port()
+            self.port.lines.insert(3, b"MODES why haiku")
+            packet = self.exercise(
+                ["--resume", "--journal", str(path)],
+                ["network", "MOVE"],
+                [password, "test-password"],
+            )
+            self.assertEqual(packet["mode"], "haiku")
+            self.assertEqual(packet["key"], j.state["key"])
+            self.assertTrue(packet["pending"])

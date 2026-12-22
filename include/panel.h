@@ -122,7 +122,7 @@ bool idle(int y) {
 }
 
 void draw(const String& title, const String& message, const String& action="",
-          const String& note="", bool pay=false) {
+          const String& note="", bool pay=false, const std::string *poem=nullptr, bool result=false) {
   if (!screen) return;
   wake();
   constexpr uint16_t mint=0x8759, dim=0x9d57, ink=0x0883, amber=0xfd4f;
@@ -134,10 +134,25 @@ void draw(const String& title, const String& message, const String& action="",
   text(246,27,2,dim,"Clear402");
   screen->drawFastHLine(20,63,328,0x21e7);
   text(20,84,3,0xffff,title);
+  if (poem) {
+    for (int i=0; i<3; ++i) {
+      String line=poem[i].c_str();
+      int y=154+55*i;
+      if (line.length()>27) {
+        int cut=line.lastIndexOf(' ',27);
+        if (cut<1 || line.length()-cut-1>27) cut=27;
+        text((width-12*cut)/2,y-11,2,0xffff,line.substring(0,cut));
+        line=line.substring(cut);
+        line.trim();
+        y+=11;
+      }
+      text((width-12*int(line.length()))/2,y,2,0xffff,line);
+    }
+  }
   int y=136;
   // The built-in font is 6x8 at scale 1. Wrap to 27 columns.
   int start=0, length=message.length();
-  while (start<length && y<=292) {
+  while (!poem && start<length && y<=292) {
     int end=min(length,start+27);
     if (end<length && message[end]!=' ') {
       int space=message.lastIndexOf(' ',end);
@@ -148,7 +163,10 @@ void draw(const String& title, const String& message, const String& action="",
     while (start<length && message[start]==' ') ++start;
     y+=22;
   }
-  text(20,329,2,dim,note);
+  if (result) {
+    screen->fillRoundRect(16,311,336,44,12,0x1125);
+    text((width-12*int(note.length()))/2,325,2,mint,note);
+  } else text(20,329,2,dim,note);
   if (action.length()) {
     screen->fillRoundRect(16,368,336,60,18,pay?amber:mint);
     text((width-12*action.length())/2,391,2,ink,action);

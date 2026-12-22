@@ -1,7 +1,11 @@
-# SmartThing · Infinite Why
+# SmartThing · Infinite Why and Infinite Haiku
 
 Ask a question on a Waveshare ESP32-S3-Touch-AMOLED-1.8, then tap **Why?**
-to explore the cause behind each answer. Each paid tap buys one Clear402
+to explore the cause behind each answer. Or give **Infinite Haiku** an opening
+image and tap **Next haiku** to carry one image from the previous poem into
+a new scene. Each result shows the remaining credits, including zero.
+
+Each paid tap buys one Clear402
 chat completion with one Clear Brazil Inference Credit. A 100-credit token
 can fund up to 100 settled answers at this price. Nothing runs automatically.
 
@@ -25,6 +29,29 @@ loader dependencies and PlatformIO CLI from `poetry.lock`. Use
 to refresh the Python dependencies. Commit the resulting lockfile.
 PlatformIO manages the ESP32 toolchain and C++ libraries pinned in
 `platformio.ini`.
+
+## Choose a mode
+
+With an idle standalone board connected by USB, run one of these commands
+from the repository root. Switching starts a fresh chain and replaces the last
+response. Wi-Fi and the current credit balance stay on the board.
+
+```sh
+poetry run python tools/load.py --switch --mode haiku
+poetry run python tools/load.py --switch --mode why
+```
+
+Enter an opening image or question. Return chooses the default, “The first
+snow of winter” for Haiku. Tap **Check offer**, then **Write haiku** or
+**Answer** to buy the first response. Each subsequent paid tap costs one
+credit. Haiku requests three lines in a 5–7–5 pattern. The model may vary
+the form. Longer responses can be paged through at no extra charge.
+
+For a new budget, add `--mode haiku` or `--mode why` to `--fund` with or
+without `--standalone`. New sessions default to Why. Use `--resume` without
+a mode for a Mac journal. The board and journal remember the mode, and older
+sessions resume in Why. Finish any pending payment before switching.
+A switch does not require a new token or make a paid request.
 
 ## Battery mode
 
@@ -74,7 +101,7 @@ clears the active record, not all historical flash sectors.
 ## Tethered USB mode
 
 
-Connect the board to a trusted Mac by USB. Look for **Infinite Why**.
+Connect the board to a trusted Mac by USB. Look for **SmartThing** on an empty board.
 Tap **How to load** and **Back** to check touch. Use the repository root in
 a private terminal and close other serial monitors.
 
@@ -183,6 +210,7 @@ The last two commands check the current offer using only public data.
 
 ```sh
 poetry run python -m unittest discover -s tests
+clang++ -std=c++17 -Iinclude tests/modes.cpp -o .pio/check-modes && .pio/check-modes
 clang++ -std=c++17 -Iinclude tests/credit.cpp -o .pio/check-credit
 PYTHONPATH=. poetry run python tests/credit_cases.py | .pio/check-credit
 clang++ -std=c++17 -Iinclude -I.pio/libdeps/smartthing/ArduinoJson/src tests/contract.cpp -o .pio/check-contract

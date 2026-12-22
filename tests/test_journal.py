@@ -73,6 +73,37 @@ class TestRecovery(unittest.TestCase):
         self.addCleanup(self.j.lock.close)
         self.j.start(token(100), 100, "Why is the sky blue?")
 
+    def test_haiku_chain(self):
+        self.j.start(token(2), 2, "Snow", "haiku")
+        poem = (
+            "Snow on the window\nA sparrow shakes off the cold\nDawn spills on the sill"
+        )
+        key = self.j.state["key"]
+        self.j.prepare(key, "a" * 64)
+        self.j.settle({"key": key, "token": token(1), "answer": poem}, token_amount)
+        self.assertEqual(self.j.state["answer"], poem)
+        self.assertEqual(self.j.state["question"], poem.replace("\n", " "))
+        key = self.j.state["key"]
+        self.j.prepare(key, "")
+        self.j.lock.close()
+        j = Journal(self.path, "private test passphrase", True)
+        self.addCleanup(j.lock.close)
+        self.assertEqual(j.state["mode"], "haiku")
+        j.settle({"key": key, "token": "", "answer": poem}, token_amount)
+        self.assertEqual((j.state["amount"], j.state["token"]), (0, ""))
+
+    def test_legacy_why(self):
+        self.j.state.pop("mode")
+        key = self.j.state["key"]
+        self.j.prepare(key, "a" * 64)
+        self.j.settle(
+            {"key": key, "token": token(99), "answer": "Light scatters."}, token_amount
+        )
+        self.assertEqual(
+            self.j.state["question"],
+            "Why is this so? Explain the underlying cause of: Light scatters.",
+        )
+
     def test_full_loop(self):
         board = Board(self.j)
         output = io.StringIO()

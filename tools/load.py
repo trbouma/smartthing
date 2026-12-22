@@ -103,7 +103,7 @@ def send(port, message):
 
 def supervise(port, journal):
     print(
-        "Leave this terminal open. Each Why tap costs one credit. Ctrl-C pauses the session."
+        "Leave this terminal open. Each paid tap costs one credit. Ctrl-C pauses the session."
     )
     buf = bytearray()
     while journal.state["amount"]:
@@ -124,10 +124,31 @@ def supervise(port, journal):
             journal.settle(event, token_amount)
             new = journal.state
             send(port, {"cmd": "saved", "key": new["key"], "question": new["question"]})
-            print(f"Answer {new['turn']} settled. {new['amount']} credits remaining.")
+            label = "Haiku" if new["mode"] == "haiku" else "Answer"
+            unit = "credit" if new["amount"] == 1 else "credits"
+            print(f"{label} {new['turn']} settled. {new['amount']} {unit} left.")
         else:
             raise ValueError
     print("Budget exhausted. No further payment will be sent.")
+
+
+def opening(mode):
+    label, default = (
+        ("Opening image", "The first snow of winter")
+        if mode == "haiku"
+        else ("Question", DEFAULT)
+    )
+    question = input(f"{label} [{default}]: ").strip() or default
+    if (
+        len(question) > 160
+        or not question.isascii()
+        or not question.isprintable()
+        or "cashu" in question.lower()
+    ):
+        raise SystemExit(
+            "Use up to 160 printable ASCII characters without payment secrets."
+        )
+    return question
 
 
 def main():
@@ -163,7 +184,22 @@ def main():
         action="store_true",
         help="Forget Wi-Fi and an unfunded standalone session.",
     )
+    parser.add_argument(
+        "--mode",
+        choices=("why", "haiku"),
+        help="Start Infinite Why (default) or Infinite Haiku. Resume uses the saved mode.",
+    )
+    mode.add_argument(
+        "--switch",
+        action="store_true",
+        help="Replace the standalone conversation, retaining credits and Wi-Fi.",
+    )
     args = parser.parse_args()
+    if args.switch and not args.mode:
+        parser.error("--switch requires --mode why or --mode haiku")
+    if args.mode and (args.wifi or args.forget):
+        parser.error("--mode cannot be used with --wifi or --forget")
+    selected = args.mode or "why"
     ports = [p.device for p in comports() if (p.vid, p.pid) == (0x303A, 0x1001)]
     if not args.port and len(ports) != 1:
         raise SystemExit("Connect one SmartThing or specify --port.")
@@ -178,6 +214,18 @@ def main():
         exchange(port, {"cmd": "hello"}, b"SMARTTHING/3")
         if port.readline().strip() not in (b"DISPLAY V1", b"DISPLAY V2"):
             raise SystemExit("Check the touchscreen and restart the board.")
+        if args.switch:
+            exchange(port, {"cmd": "modes"}, b"MODES why haiku")
+            print(
+                "Starting a new chain replaces the last response. Your balance stays on the device."
+            )
+            exchange(
+                port,
+                {"cmd": "switch", "mode": selected, "question": opening(selected)},
+                b"LOADED",
+            )
+            print(f"Infinite {selected.title()} saved. Tap Check offer on SmartThing.")
+            return
         if args.forget:
             exchange(port, {"cmd": "forget"}, b"LOADED")
             print("Unfunded session cleared.")
@@ -207,6 +255,14 @@ def main():
                 raise SystemExit("Passphrases differ.")
             journal = Journal(args.journal, password, args.resume, device_slot=slot)
             stack.callback(journal.lock.close)
+        if args.resume:
+            selected = journal.state.get("mode", "why")
+            if selected not in ("why", "haiku") or (
+                args.mode and selected != args.mode
+            ):
+                raise SystemExit("Resume requires the saved mode. Omit --mode.")
+        if selected == "haiku":
+            exchange(port, {"cmd": "modes"}, b"MODES why haiku")
         ssid = input("2.4 GHz Wi-Fi name: ")
         password = getpass.getpass("Wi-Fi password (hidden): ")
         if not 1 <= len(ssid.encode()) <= 32 or len(password.encode()) > 63:
@@ -218,16 +274,7 @@ def main():
             print("Wi-Fi updated. The payment session is unchanged.")
             return
         if not args.resume:
-            question = input(f"Question [{DEFAULT}]: ").strip() or DEFAULT
-            if (
-                len(question) > 160
-                or not question.isascii()
-                or not question.isprintable()
-                or "cashu" in question.lower()
-            ):
-                raise SystemExit(
-                    "Use up to 160 printable ASCII characters without payment secrets."
-                )
+            question = opening(selected)
         if args.fund:
             token = getpass.getpass(
                 "Paste a Clear Brazil Inference token (1-100 credits, hidden): "
@@ -238,7 +285,7 @@ def main():
                     "Expected a 1-100 credit Inference token from Clear Brazil."
                 )
             if journal:
-                journal.start(token, amount, question)
+                journal.start(token, amount, question, selected)
         if journal:
             s = journal.state
             print(f"Budget: {s['amount']} credits. Saved to {journal.path}.")
@@ -261,6 +308,7 @@ def main():
             }
         else:
             packet = {"question": question, "token": "", "amount": 0}
+        packet["mode"] = selected
         if args.standalone:
             packet.update(standalone=True, slot=slot)
             if journal:
