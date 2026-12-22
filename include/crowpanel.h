@@ -52,9 +52,25 @@ void center(int y,const String& s,int scale) {
   label((792-6*scale*int(s.length()))/2,y,scale,s);
 }
 
+void paintCountdown() {
+  label(18,15,2,"Next "+String((countdownSeconds+59)/60)+" min");
+}
+
+void tickCountdown(uint32_t seconds) {
+  if (fault || !seconds || (seconds+59)/60==(countdownSeconds+59)/60) return;
+  countdownSeconds=seconds;
+  epd.fillRect(16,8,136,32,GxEPD_WHITE);
+  paintCountdown();
+  sawBusy=false;
+  epd.displayWindow(16,8,136,32);
+  epd.powerOff();
+  fault=!sawBusy || digitalRead(busy)==HIGH;
+}
+
 void frame(const String& title,const String& action,const String& note,bool pay=false) {
   epd.fillScreen(GxEPD_WHITE);
-  label(18,15,2,"SMARTTHING");
+  if (hasCountdown()) paintCountdown();
+  else label(18,15,2,"SMARTTHING");
   label(162,11,3,title);
   if (backLink) label(610,15,2,"EXIT  Back");
   else if (standaloneHeader && refillLink) label(610,15,2,"MENU  Top up");
@@ -71,7 +87,7 @@ void frame(const String& title,const String& action,const String& note,bool pay=
 }
 
 void present() {
-  // A periodic full refresh clears accumulated ghosting. Never refresh on idle.
+  // A periodic full refresh clears accumulated ghosting. Countdown ticks use a separate partial window.
   static unsigned count=0;
   if (fault) return;
   sawBusy=false;

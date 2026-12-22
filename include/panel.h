@@ -6,6 +6,11 @@
 namespace panel {
 bool refillLink=false, standaloneHeader=false, backLink=false;
 String breakdown;
+// Snapshot for the initial draw. Subsequent ticks only update the header.
+uint32_t countdownSeconds=0;
+bool hasCountdown() {
+  return standaloneHeader && refillLink && breakdown.length() && countdownSeconds;
+}
 }
 
 #if defined(SMARTTHING_WAVESHARE) == defined(SMARTTHING_CROWPANEL)

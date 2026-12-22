@@ -104,6 +104,21 @@ void text(int x, int y, int scale, uint16_t color, const String& s) {
   screen->print(s);
 }
 
+void paintCountdown() {
+  char label[16];
+  snprintf(label,sizeof(label),"Next %02u:%02u",unsigned(countdownSeconds/60),unsigned(countdownSeconds%60));
+  text(56,27,2,0x8759,label);
+}
+
+void tickCountdown(uint32_t seconds) {
+  if (!seconds || countdownSeconds==seconds) return;
+  countdownSeconds=seconds;
+  screen->fillRect(56,27,120,16,0);
+  paintCountdown();
+  // Transfer only the changed scan lines. Do not call wake() or reset dimming.
+  display->draw16bitRGBBitmap(0,26,screen->getFramebuffer()+26*width,width,18);
+}
+
 void wake() {
   lastActive=millis();
   if (dimmed) display->setBrightness(150);
@@ -133,7 +148,8 @@ void draw(const String& title, const String& message, const String& action="",
   screen->setTextWrap(false);
   screen->fillRoundRect(20,22,24,24,7,mint);
   screen->fillCircle(32,34,5,ink);
-  text(56,27,2,mint,"SMARTTHING");
+  if (hasCountdown()) paintCountdown();
+  else text(56,27,2,mint,"SMARTTHING");
   if (standaloneHeader) {
     screen->fillRoundRect(225,10,126,48,14,(refillLink || backLink)?mint:dim);
     text(backLink?264:252,27,2,ink,backLink?"Back":"Top up");

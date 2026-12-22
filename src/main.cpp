@@ -50,7 +50,14 @@ bool canRefill() {
   return refill::available(standalone,stage==Stage::Ready || stage==Stage::Done);
 }
 
+uint32_t nextFactSeconds() {
+  if (!standalone || !trivia || !hourly || !storageReady || balance<=0 ||
+      (stage!=Stage::Ready && stage!=Stage::Done)) return 0;
+  return triviaSchedule.secondsLeft(millis());
+}
+
 String funds() {
+  panel::countdownSeconds=nextFactSeconds();
   panel::refillLink=canRefill();
   panel::breakdown="Active "+String(balance)+"  Reserve "+String(reserve());
   return String(balance+reserve())+(balance+reserve()==1?" credit left":" credits left")+(hourly && balance?" / 1 per hr":"");
@@ -178,6 +185,10 @@ void load(char *data) {
   }
   if (d["cmd"]=="trivia") {
     Serial.println("TRIVIA hourly");
+    return;
+  }
+  if (d["cmd"]=="countdown") {
+    Serial.printf("NEXT %lu\n",static_cast<unsigned long>(nextFactSeconds()));
     return;
   }
   if (d["cmd"]=="schedule") {
@@ -618,6 +629,7 @@ void loop() {
     return;
   }
   if (input.wakeOnly) { delay(20); return; }
+  if (panel::hasCountdown()) panel::tickCountdown(nextFactSeconds());
   if (panel::refillLink && canRefill() && input.action==Action::Header) return showFunds();
   if (input.action==Action::Back) {
     if (stage==Stage::Guide) return welcome();

@@ -114,6 +114,12 @@ deadline unchanged. If you request a fact at 2:00 and wake the screen at
 2:55, the display wakes for the next automatic fact at 3:00. Request a
 new fact at 2:55 instead and the next one is due at 3:55.
 
+On the funded Trivia screen, **Next 42:15** means the next automatic
+request is due in 42 minutes and 15 seconds. Waveshare updates each
+second without waking the dimmed screen. CrowPanel rounds up to whole
+minutes. The countdown hides during review, top-up and payment recovery,
+and when there are no active credits.
+
 The hourly setting survives power loss. Starting a session or restarting
 the board (including after Bluetooth top-up) starts a new hour. Missed
 hours never accumulate.

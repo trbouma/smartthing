@@ -5,8 +5,15 @@ int main() {
   modes::TriviaSchedule timer;
   constexpr uint32_t hour=3600000;
   timer.start(0);
+  assert(timer.secondsLeft(0)==3600);
+  assert(timer.secondsLeft(999)==3600);
+  assert(timer.secondsLeft(1000)==3599);
+  assert(timer.secondsLeft(hour-1)==1);
+  assert(timer.secondsLeft(hour)==0);
+  assert(timer.secondsLeft(hour+5000)==0);
   // A free offer check at minute 55 does not postpone the scheduled purchase.
   timer.onRequest(55*60000,false,false);
+  assert(timer.secondsLeft(55*60000)==300);
   assert(!timer.due(hour-1,true,2,true));
   assert(!timer.due(hour,false,2,true));
   assert(!timer.due(hour,true,0,true));
@@ -18,6 +25,7 @@ int main() {
   assert(!timer.due(2*hour-1,true,2,true));
   // Requesting a fact one second before the deadline moves it a full hour.
   timer.onRequest(2*hour-1000,true,false);
+  assert(timer.secondsLeft(2*hour-1000)==3600);
   assert(!timer.due(2*hour,true,2,true));
   timer.onRequest(2*hour+500,true,true);
   assert(!timer.due(3*hour-1001,true,2,true));
@@ -27,6 +35,7 @@ int main() {
   timer.onRequest(5*hour,true,false);
   assert(!timer.due(5*hour,true,1,true));
   timer.start(UINT32_MAX-99);
+  assert(timer.secondsLeft(900)==3599);
   assert(!timer.due(hour-101,true,1,true));
   assert(timer.due(hour-100,true,1,true));
   std::string previous=modes::topic(0,"");

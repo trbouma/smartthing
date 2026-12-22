@@ -65,8 +65,12 @@ struct TriviaSchedule {
   void onRequest(uint32_t now, bool paid, bool retry) {
     if (paid && !retry) last=now;
   }
+  uint32_t secondsLeft(uint32_t now) const {
+    const uint32_t elapsed=now-last;
+    return elapsed>=interval ? 0 : (interval-elapsed+999)/1000;
+  }
   bool due(uint32_t now, bool enabled, int balance, bool ready) const {
-    return enabled && balance>0 && ready && uint32_t(now-last)>=interval;
+    return enabled && balance>0 && ready && secondsLeft(now)==0;
   }
 };
 }
