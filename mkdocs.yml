@@ -1,6 +1,6 @@
 site_name: SmartThing
 site_description: A pocket device that pays for AI answers with prepaid credits and receives top-ups from a nearby phone.
-site_url: https://trbouma.github.io/smartthing/
+site_url: https://smartthing.safebox.dev/
 repo_url: https://github.com/trbouma/smartthing
 repo_name: trbouma/smartthing
 docs_dir: website

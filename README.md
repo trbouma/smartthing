@@ -10,7 +10,7 @@ SmartThing is part of the [Mainstay family](https://mainstay.safebox.dev/product
 You can top it up from OakGate over Bluetooth. It pays [Clear402](https://trbouma.github.io/clear402/)
 for each answer over Wi-Fi and keeps the change for the next request.
 
-[Visit the SmartThing site](https://trbouma.github.io/smartthing/) · [001 — Funded Things](docs/001-funded-things.md)
+[Visit the SmartThing site](https://smartthing.safebox.dev/) · [001 — Funded Things](docs/001-funded-things.md)
 
 ## Infinite Why, Infinite Haiku and Random Trivia
 
