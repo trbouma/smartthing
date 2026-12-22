@@ -1,3 +1,7 @@
+---
+description: Check the offer for free, add Inference Credits over Bluetooth and buy your first answer on SmartThing.
+---
+
 # Try SmartThing
 
 Start with a Wi-Fi connection and an **empty** Waveshare device running

@@ -1,3 +1,7 @@
+---
+description: Follow ten credits through a working prototype that buys AI answers over Wi-Fi, keeps the change and accepts local top-ups.
+---
+
 # 001 — Funded Things
 
 **22 December 2026 · Working prototype**

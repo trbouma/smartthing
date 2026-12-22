@@ -6,6 +6,7 @@ repo_name: trbouma/smartthing
 docs_dir: website
 theme:
   name: material
+  custom_dir: overrides
   logo: assets/smartthing-logo.svg
   favicon: assets/smartthing-logo.svg
   font: false
