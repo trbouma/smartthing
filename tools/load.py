@@ -155,6 +155,71 @@ def opening(mode):
     return question
 
 
+DISPLAYS = {
+    b"DISPLAY V1": "Waveshare AMOLED 1.8 V1",
+    b"DISPLAY V2": "Waveshare AMOLED 1.8 V2",
+    b"DISPLAY CROWPANEL": "CrowPanel E-Paper 5.79",
+}
+MODES = {
+    "why": "Infinite Why",
+    "haiku": "Infinite Haiku",
+    "trivia": "Random Trivia",
+    "brief": "World Brief",
+}
+
+
+def device_balance(port):
+    # Older firmware may not report balances. Never print raw serial replies.
+    send(port, {"cmd": "status"})
+    status = port.readline(200).strip()
+    if status in (b"EMPTY", b"UNFUNDED"):
+        return "0 credits"
+    if status == b"FUNDED":
+        send(port, {"cmd": "balances"})
+        reply = port.readline(200).strip()
+        match = re.fullmatch(rb"ACTIVE (\d+) RESERVE (\d+) COUNT \d+", reply)
+        if match:
+            active, reserve = map(int, match.groups())
+            return f"{active + reserve} credits ({active} active, {reserve} reserve)"
+        return "Funded, amount unavailable"
+    if status == b"USB":
+        return "Active USB session"
+    return "Unavailable"
+
+
+def confirm_target(args, device, display, balance):
+    if args.forget:
+        action = "Erase saved Wi-Fi and unfunded session"
+    elif args.wifi:
+        action = "Update saved Wi-Fi only"
+    elif args.switch:
+        action = "Switch mode and replace the last response"
+    else:
+        action = "Standalone setup" if args.standalone else "USB session"
+        if args.resume:
+            action += " / move Mac journal to device" if args.standalone else " / resume Mac journal"
+        elif args.fund:
+            action += " / load credits"
+        else:
+            action += " / no credits"
+
+    print("\nSmartThing target")
+    print(f"Device     {DISPLAYS[display]}")
+    print(f"Port       {device}")
+    print("Protocol   SMARTTHING/3")
+    print(f"Balance    {balance}")
+    print(f"Action     {action}")
+    if not (args.wifi or args.forget):
+        mode = "From saved journal" if args.resume else MODES[args.mode or "why"]
+        print(f"Mode       {mode}")
+    try:
+        answer = input("Proceed with this device? [y/N] ")
+    except (EOFError, KeyboardInterrupt):
+        answer = ""
+    if answer.strip().lower() not in ("y", "yes"):
+        raise SystemExit("Cancelled. No configuration or journal changes made.")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -231,17 +296,18 @@ def main():
     ports = [p.device for p in comports() if (p.vid, p.pid) == (0x303A, 0x1001)]
     if not args.port and len(ports) != 1:
         raise SystemExit("Connect one SmartThing or specify --port.")
+    device = args.port or ports[0]
     warnings.simplefilter("error", getpass.GetPassWarning)
     with (
         ExitStack() as stack,
         serial.Serial(
-            args.port or ports[0], 115200, timeout=0.3, write_timeout=5
+            device, 115200, timeout=0.3, write_timeout=5
         ) as port,
     ):
         time.sleep(1)
         exchange(port, {"cmd": "hello"}, b"SMARTTHING/3")
         display = port.readline().strip()
-        if display not in (b"DISPLAY V1", b"DISPLAY V2", b"DISPLAY CROWPANEL"):
+        if display not in DISPLAYS:
             raise SystemExit("Check the display and restart the board.")
         if selected == "brief":
             if display != b"DISPLAY CROWPANEL":
@@ -250,6 +316,22 @@ def main():
             zone = args.timezone or "America/Toronto"
             print(f"World Brief buys at 06:00, 12:00 and 18:00 ({zone}). "
                   "Each scheduled or confirmed manual briefing costs one credit.")
+        slot = None
+        if args.standalone and not (args.switch or args.forget or args.wifi):
+            send(port, {"cmd": "slot"})
+            status = port.readline().strip()
+            if status.startswith(b"BUSY "):
+                raise SystemExit(
+                    "Board already has a funded session. It was left unchanged."
+                )
+            if not re.fullmatch(rb"SLOT [a-f0-9]{64}", status):
+                raise SystemExit("No empty device slot. Check SmartThing and retry.")
+            slot = status[5:].decode()
+            print(
+                "Anyone with the board can spend stored credits. Use a small test budget."
+            )
+        balance = "0 credits" if slot else device_balance(port)
+        confirm_target(args, device, display, balance)
         if args.switch:
             if selected == "trivia":
                 exchange(port, {"cmd": "trivia"}, b"TRIVIA hourly")
@@ -279,20 +361,6 @@ def main():
             print("Unfunded session cleared.")
             return
         journal = None
-        slot = None
-        if args.standalone and not args.wifi:
-            send(port, {"cmd": "slot"})
-            status = port.readline().strip()
-            if status.startswith(b"BUSY "):
-                raise SystemExit(
-                    "Board already has a funded session. It was left unchanged."
-                )
-            if not re.fullmatch(rb"SLOT [a-f0-9]{64}", status):
-                raise SystemExit("No empty device slot. Check SmartThing and retry.")
-            slot = status[5:].decode()
-            print(
-                "Anyone with the board can spend stored credits. Use a small test budget."
-            )
         if (args.fund and not args.standalone) or args.resume:
             password = getpass.getpass(
                 "Journal passphrase (hidden, at least 12 characters): "

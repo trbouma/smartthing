@@ -30,6 +30,11 @@ class Port:
         self.buffer.extend(data)
         if self.buffer.endswith(b"\n"):
             self.sent.append(json.loads(self.buffer))
+            cmd = self.sent[-1]["cmd"]
+            if cmd == "status":
+                self.lines.insert(0, b"FUNDED")
+            elif cmd == "balances":
+                self.lines.insert(0, b"ACTIVE 5 RESERVE 3 COUNT 1")
             self.buffer.clear()
         return len(data)
 
@@ -45,7 +50,7 @@ class Standalone(unittest.TestCase):
             patch("tools.load.time.sleep"),
             patch("tools.load.serial.Serial", return_value=self.port),
             patch("tools.load.getpass.getpass", side_effect=hidden),
-            patch("builtins.input", side_effect=inputs),
+            patch("builtins.input", side_effect=["y", *inputs]),
             redirect_stdout(io.StringIO()) as output,
         ):
             main()
@@ -112,7 +117,7 @@ class Standalone(unittest.TestCase):
             )
             self.assertEqual(packet, {"cmd": "switch", "mode": mode, "question": seed})
             self.assertEqual(
-                [p["cmd"] for p in self.port.sent], ["hello", "modes", "switch"]
+                [p["cmd"] for p in self.port.sent], ["hello", "status", "balances", "modes", "switch"]
             )
 
     def test_haiku_funding(self):
@@ -213,3 +218,62 @@ class Standalone(unittest.TestCase):
             with patch("sys.stderr", io.StringIO()), self.assertRaises(SystemExit):
                 self.exercise(["--mode", "brief", flag], [], [])
             self.assertFalse(self.port.sent)
+
+    def test_decline_before_credentials_journal_or_writes(self):
+        cases = [
+            [], ["--fund"], ["--resume"], ["--standalone", "--fund"],
+            ["--standalone", "--resume"], ["--switch", "--mode", "why"],
+            ["--wifi"], ["--forget"], ["--switch", "--mode", "brief"],
+        ]
+        for args in cases:
+            for answer in ("", "n", "maybe", EOFError(), KeyboardInterrupt()):
+                with self.subTest(args=args, answer=answer):
+                    port = Port()
+                    if "brief" in args:
+                        port.lines[1:2] = [b"DISPLAY CROWPANEL", b"BRIEF 1"]
+                    with (
+                        patch("sys.argv", ["load.py", "--port", "test", *args]),
+                        patch("tools.load.comports", return_value=[]),
+                        patch("tools.load.time.sleep"),
+                        patch("tools.load.serial.Serial", return_value=port),
+                        patch("tools.load.Journal") as journal,
+                        patch("tools.load.getpass.getpass") as secret,
+                        patch("builtins.input", side_effect=[answer]) as confirm,
+                        redirect_stdout(io.StringIO()) as output,
+                        self.assertRaisesRegex(SystemExit, "Cancelled"),
+                    ):
+                        main()
+                    confirm.assert_called_once_with("Proceed with this device? [y/N] ")
+                    secret.assert_not_called()
+                    journal.assert_not_called()
+                    self.assertTrue(all(m["cmd"] in {"hello", "slot", "status", "balances", "brief"}
+                                        for m in port.sent))
+                    text = output.getvalue()
+                    self.assertIn("Port       test", text)
+                    self.assertIn("SMARTTHING/3", text)
+                    self.assertNotIn("a" * 64, text)
+                    if "brief" in args:
+                        self.assertIn("CrowPanel", text)
+                        self.assertIn("World Brief", text)
+                        self.assertIn("8 credits (5 active, 3 reserve)", text)
+                    if "--resume" in args:
+                        self.assertIn("From saved journal", text)
+
+    def test_auto_selected_port_also_needs_confirmation(self):
+        from types import SimpleNamespace
+        board = SimpleNamespace(vid=0x303A, pid=0x1001, device="/dev/cu.test")
+        self.port.lines[2:] = [b"LOADED"]
+        with (
+            patch("sys.argv", ["load.py", "--wifi"]),
+            patch("tools.load.comports", return_value=[board]),
+            patch("tools.load.time.sleep"),
+            patch("tools.load.serial.Serial", return_value=self.port),
+            patch("tools.load.getpass.getpass", return_value="test-password"),
+            patch("builtins.input", side_effect=[" YES ", "wifi"]),
+            redirect_stdout(io.StringIO()) as output,
+        ):
+            main()
+        self.assertIn("/dev/cu.test", output.getvalue())
+        self.assertIn("Waveshare AMOLED 1.8 V1", output.getvalue())
+        self.assertNotIn("test-password", output.getvalue())
+        self.assertEqual(self.port.sent[-1]["cmd"], "wifi")

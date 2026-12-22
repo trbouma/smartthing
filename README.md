@@ -72,6 +72,18 @@ to refresh the Python dependencies. Commit the resulting lockfile.
 PlatformIO manages the ESP32 toolchain and C++ libraries pinned in
 `platformio.ini`.
 
+## Confirm the USB target
+
+Every `tools/load.py` run shows the detected display, serial port, protocol,
+balance when available and intended action. Check these details even when
+using `--port`. Type `y` or `yes` to proceed. Enter or any other response
+cancels before the loader asks for secrets, opens a journal or changes the
+device. Only read-only USB queries run before confirmation.
+
+For recovery, the mode comes from the encrypted journal after confirmation.
+Moving a Mac journal to the board still requires the separate `MOVE` prompt.
+This check applies to the loader. PlatformIO firmware uploads are separate.
+
 ## Choose a mode
 
 With an idle standalone board connected by USB, run one of these commands
