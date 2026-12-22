@@ -181,3 +181,35 @@ class Standalone(unittest.TestCase):
         with patch("sys.stderr", io.StringIO()), self.assertRaises(SystemExit):
             self.exercise(["--switch", "--mode", "why", "--hourly"], [], [])
         self.assertFalse(self.port.sent)
+
+    def test_brief_requires_crowpanel(self):
+        with self.assertRaisesRegex(SystemExit, "CrowPanel"):
+            self.exercise(["--mode", "brief", "--fund"], [], [])
+        self.assertEqual(self.port.sent, [{"cmd": "hello"}])
+
+    def test_brief_switch_retains_funds(self):
+        self.port.lines[1:3] = [b"DISPLAY CROWPANEL", b"BRIEF 1"]
+        packet = self.exercise(["--switch", "--mode", "brief"], [], [])
+        self.assertEqual(packet["mode"], "brief")
+        self.assertEqual(packet["timezone"], "America/Toronto")
+        self.assertEqual(set(packet), {"cmd", "mode", "question", "timezone"})
+
+    def test_brief_without_funding_and_with_funding(self):
+        for fund in (False, True):
+            self.port = Port()
+            self.port.lines[1:2] = [b"DISPLAY CROWPANEL", b"BRIEF 1"]
+            packet = self.exercise(
+                ["--mode", "brief", "--timezone", "UTC"] + (["--fund"] if fund else []),
+                ["network"],
+                ["test-password"] + ([test_loader.example()] if fund else []),
+            )
+            self.assertEqual(packet["amount"], int(fund))
+            self.assertEqual(packet["timezone"], "UTC")
+            self.assertTrue(packet["standalone"])
+            self.assertNotIn("hourly", packet)
+
+    def test_brief_does_not_replace_a_recovery(self):
+        for flag in ("--resume", "--hourly"):
+            with patch("sys.stderr", io.StringIO()), self.assertRaises(SystemExit):
+                self.exercise(["--mode", "brief", flag], [], [])
+            self.assertFalse(self.port.sent)

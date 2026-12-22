@@ -13,6 +13,8 @@ for each answer over Wi-Fi and keeps the change for the next request.
 
 [Visit the SmartThing site](https://smartthing.safebox.dev/) · [001 — Funded Things](docs/001-funded-things.md)
 
+[World Brief](website/daily-brief.md) is a standalone CrowPanel mode for scheduled and on-demand geopolitical briefings using [Clear402 milestone 012](https://github.com/trbouma/clear402/blob/main/docs/012-pay-per-briefing-intelligence-services.md). Physical device verification is pending.
+
 ## Infinite Why, Infinite Haiku and Random Trivia
 
 
@@ -23,7 +25,7 @@ a new scene. Each result shows the remaining credits, including zero.
 
 Each purchase buys one Clear402
 chat completion with one Clear Brazil Inference Credit. A 100-credit token
-can fund up to 100 settled answers at this price. Only standalone Random Trivia with the explicit `--hourly` option can spend automatically.
+can fund up to 100 settled answers at this price. Among the chat modes, only standalone Random Trivia with the explicit `--hourly` option spends automatically. World Brief uses its own schedule.
 
 The ESP32 connects directly to Clear402 over Wi-Fi. After a one-time USB
 setup, standalone mode keeps the latest Cashu token and conversation state
@@ -38,7 +40,7 @@ Neither mode needs a provider API key on the board.
 | Elecrow CrowPanel ESP32-S3 E-Paper 5.79″ N8R8 | `crowpanel` | 792 × 272 landscape, keys and wheel | Experimental, hardware verification pending |
 | Same CrowPanel, hardware check only | `crowpanel-check` | Sample poem and key names | No Wi-Fi, Bluetooth, journal or payments |
 
-Both application targets use the same modes, loader, Clear402 client, token
+Both application targets share the chat modes, loader, Clear402 client, token
 consolidation and recovery logic. Choose the board at build time. The loader
 recognizes the running application over USB. It cannot select firmware for you.
 See [Build and install](#build-and-install) before connecting a new board.
@@ -92,6 +94,48 @@ without `--standalone`. New sessions default to Why. Use `--resume` without
 a mode for a Mac journal. The board and journal remember the mode, and older
 sessions resume in Why. Finish any pending payment before switching.
 A switch does not require a new token or make a paid request.
+
+## World Brief on CrowPanel
+
+Start with the [CrowPanel hardware checks](#crowpanel-first-boot). On an empty
+board running the CrowPanel application, provision Wi-Fi without funds.
+
+```sh
+poetry run python tools/load.py --standalone --mode brief
+```
+
+Wait for network time, then press **OK** to check the live offer for free.
+Use **MENU** for a Bluetooth top-up. To load a token during setup, add
+`--fund` to the command above. For an already provisioned CrowPanel, use
+the following command to retain Wi-Fi, active credits and reserves.
+
+```sh
+poetry run python tools/load.py --switch --mode brief
+```
+
+**Selecting this mode authorizes automatic purchases.** At 06:00, 12:00
+and 18:00 Toronto time the board buys a new edition for one Clear Brazil
+Inference Credit, up to three scheduled credits per local day. Add
+`--timezone UTC` to either command for UTC. Toronto follows daylight saving.
+The network clock must synchronize after boot and at least once per day.
+Keep the board powered and connected. The board checks the scheduled
+minute while awake. It does not wake from power-off or buy missed slots.
+
+**OK** opens **Brief Now** when funded. Check the price and next slot,
+then press **OK** again to buy or **EXIT** to cancel. Manual requests cost
+one additional credit and never reset the schedule. Switch to manual
+Trivia with `poetry run python tools/load.py --switch --mode trivia` to stop.
+A switch replaces the displayed answer and is blocked during recovery.
+
+The device requests an unpaid edition from `/v1/briefings?route=world-brief`.
+It verifies the one-credit price, asset, model, challenge, time window and
+display limits. It records the scheduled slot before network work. The
+encrypted payment checkpoint binds the edition, cutoff, request body,
+token selection, quote and retry key before submission. If interrupted,
+**Resume purchase** uses that exact edition even after the offer expires.
+An uncertain purchase blocks new spending. Do not erase a pending session.
+The Mac journal stays on the existing chat protocol. Finish recovery in
+its saved mode before switching. No partition changes are required.
 
 ## Random Trivia
 
@@ -171,7 +215,7 @@ After **Saved on SmartThing**, disconnect USB and use the PWR button if
 needed. The board reconnects to Wi-Fi and restores the question or latest
 answer. Tap **Check offer**, then **Answer**. Tap **Why?** for each paid
 follow-up. After 45 idle seconds the display dims. The first touch wakes it
-without spending. No tap is required to reconnect, and startup never pays.
+without spending. No tap is required to reconnect, and manual modes never pay on startup.
 
 Before sending payment the board commits the exact request, quote, tokens,
 selection and retry key in one NVS record. **Resume purchase** repeats that purchase after
@@ -337,6 +381,7 @@ PYTHONPATH=. poetry run python tests/credit_cases.py | .pio/check-credit
 clang++ -std=c++17 -Iinclude -I.pio/libdeps/smartthing/ArduinoJson/src tests/contract.cpp -o .pio/check-contract
 curl -fsS 'https://compute.safebox.dev/api/terms?route=inference-mistral' > .pio/terms.json
 .pio/check-contract .pio/terms.json
+clang++ -std=c++17 -Iinclude -I.pio/libdeps/smartthing/ArduinoJson/src tests/brief.cpp -o .pio/check-brief && .pio/check-brief .pio/terms.json
 clang++ -std=c++17 -Iinclude -I.pio/libdeps/smartthing/ArduinoJson/src tests/tender.cpp -o .pio/check-tender && .pio/check-tender .pio/terms.json
 ```
 
@@ -346,7 +391,7 @@ See [Clear402 chat payments](https://trbouma.github.io/clear402/api-reference/ch
 
 The Android wallet 0.7 pilot can deliver one already-issued Clear Brazil
 Inference token (1–100 credits) to a Wi-Fi provisioned standalone board.
-This works with Why, Haiku and Trivia. Keep the phone and board in sight.
+This works with Why, Haiku, Trivia and World Brief. Keep the phone and board in sight.
 
 1. In OakGate use **Send payment → Issue token** with Inference Credits.
    Issuance withdraws the credits even if delivery is cancelled. Keep the

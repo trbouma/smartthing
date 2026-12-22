@@ -5,6 +5,8 @@
 #include "modes.h"
 #include "nearby.h"
 #include "reserves.h"
+#include <esp_sntp.h>
+#include <atomic>
 
 using panel::draw;
 using panel::Action;
@@ -23,15 +25,51 @@ bool standalone=false,storageReady=false;
 bool haiku=false, trivia=false, hourly=false, poemFits=false;
 modes::TriviaSchedule triviaSchedule;
 
+#ifdef SMARTTHING_CROWPANEL
+constexpr bool supportsBrief=true;
+#else
+constexpr bool supportsBrief=false;
+#endif
+bool world=false,clockShown=false;
+String edition,cutoff,zone;
+int queuedBrief=0;
+std::atomic<time_t> syncedAt{0};
+bool clockReady() {
+  time_t now=time(nullptr),sync=syncedAt.load();
+  return sync>=1767225600 && now>=sync && now-sync<86400;
+}
+tm localClock() {
+  time_t now=time(nullptr);
+  tm local{};
+  localtime_r(&now,&local);
+  return local;
+}
+String nextBrief() {
+  if (!clockReady()) return "Waiting for network time";
+  return String(brief::next(localClock()))+" "+(zone=="UTC"?"UTC":"Toronto");
+}
+bool validMode(JsonVariantConst d) {
+  return d["mode"]=="why" || d["mode"]=="haiku" || d["mode"]=="trivia" ||
+    (supportsBrief && d["mode"]=="brief" && brief::supported(d["timezone"]));
+}
 void selectMode(JsonVariantConst config) {
+  world=supportsBrief && config["mode"]=="brief";
+  edition=cutoff="";
+  queuedBrief=0;
+  if (world) {
+    zone=config["timezone"].as<String>();
+    syncedAt.store(0);
+    sntp_set_time_sync_notification_cb([](struct timeval *tv){ syncedAt.store(tv->tv_sec); });
+    configTzTime(zone=="UTC"?"UTC0":brief::eastern,"time.cloudflare.com","pool.ntp.org");
+  }
   haiku=config["mode"]=="haiku";
   trivia=config["mode"]=="trivia";
   hourly=trivia && config["hourly"]==true;
   triviaSchedule.start(millis());
 }
 
-const char *modeTitle() { return trivia?"Random Trivia":haiku?"Infinite Haiku":"Infinite Why"; }
-const char *modeName() { return trivia?"trivia":haiku?"haiku":"why"; }
+const char *modeTitle() { return world?"World Brief":trivia?"Random Trivia":haiku?"Infinite Haiku":"Infinite Why"; }
+const char *modeName() { return world?"brief":trivia?"trivia":haiku?"haiku":"why"; }
 void showAnswer();
 void pauseSession();
 
@@ -63,11 +101,21 @@ String funds() {
   return String(balance+reserve())+(balance+reserve()==1?" credit left":" credits left")+(hourly && balance?" / 1 per hr":"");
 }
 
+void showBrief(const String &notice="") {
+#ifdef SMARTTHING_CROWPANEL
+  stage=answer.length()?Stage::Done:Stage::Ready;
+  clockShown=clockReady();
+  panel::worldBrief(answer,nextBrief(),funds(),notice,balance>0);
+  reviewTime=millis();
+#endif
+}
+
 void welcome() {
+  world=false;
   panel::refillLink=false;
   panel::standaloneHeader=false;
   stage=Stage::Empty;
-  draw("SmartThing","Choose Why, Haiku or Trivia on your Mac. Each purchase costs one Inference Credit.",
+  draw("SmartThing",supportsBrief?"Choose World Brief, Why, Haiku or Trivia on your Mac. Each costs one Inference Credit.":"Choose Why, Haiku or Trivia on your Mac. Each purchase costs one Inference Credit.",
        "How to load",panel::readyNote());
 }
 
@@ -78,6 +126,10 @@ bool plain(const char *s, size_t limit, bool empty=false) {
 }
 
 void makeBody() {
+  if (world) {
+    body=brief::body(edition.c_str()).c_str();
+    return;
+  }
   JsonDocument request;
   request["model"]=contract::model;
   request["messages"][0]["role"]="user";
@@ -102,8 +154,16 @@ bool restore() {
   if (!ssid || !pass || !t || !plain(q,380) || balance<0 || balance>100 ||
       (balance && (!device::validToken(t,balance,&held) || !contract::hexKey(session["key"]))) ||
       (!balance && *t)) return false;
-  if (!session["mode"].isUnbound() && session["mode"]!="why" && session["mode"]!="haiku" && session["mode"]!="trivia") return false;
+  if (!session["mode"].isUnbound() && !validMode(session.as<JsonVariantConst>())) return false;
   selectMode(session.as<JsonVariantConst>());
+  if (world) {
+    if (session["phase"]=="poll" || !session["briefSlot"].is<int>()) return false;
+    if (session["phase"]=="pending") {
+      edition=session["edition"].as<String>();
+      cutoff=session["cutoff"].as<String>();
+      if (!contract::hexKey(edition.c_str()) || !brief::timestamp(cutoff.c_str())) return false;
+    }
+  }
   if (!reserves::restore(session,balance,[&](const char *value,int amount) {
     return device::validToken(value,amount,&held);
   })) return false;
@@ -124,13 +184,14 @@ bool restore() {
     stage=Stage::Poll;
     draw("Pending","Check the existing payment receipt.","Check receipt");
   } else if (session["phase"]=="pending" && balance) {
-    if (session["body"].as<String>()!=body || (balance>1 && !contract::hexKey(offer.c_str()))) return false;
+    if (session["body"].as<String>()!=body || (world && body.length()!=brief::bodySize) || (balance>1 && !contract::hexKey(offer.c_str()))) return false;
     stage=Stage::Retry;
     draw("Recover",question.substring(0,160),"Resume purchase",funds());
   } else if (session["phase"]=="answer" && answer.length()) showAnswer();
   else if (session["phase"]=="ready") {
     stage=Stage::Ready;
-    draw(modeTitle(),question.substring(0,160),"Check offer",funds());
+    if (world) showBrief();
+    else draw(modeTitle(),question.substring(0,160),"Check offer",funds());
   } else return false;
   return true;
 }
@@ -139,6 +200,14 @@ bool checkpoint(const char *phase) {
   session["phase"]=phase;
   tender::checkpoint(session,strcmp(phase,"pending")==0?batchMask:0);
   session["mode"]=modeName();
+  if (world) {
+    session["timezone"]=zone;
+    if (session["briefSlot"].isUnbound()) session["briefSlot"]=0;
+    session["edition"]=edition;
+    session["cutoff"]=cutoff;
+    if (session["edition"].as<String>()!=edition || session["cutoff"].as<String>()!=cutoff ||
+        session["timezone"].as<String>()!=zone) return false;
+  }
   session["hourly"]=hourly;
   session["question"]=question;
   session["amount"]=balance;
@@ -146,6 +215,7 @@ bool checkpoint(const char *phase) {
   session["key"]=key;
   session["quote"]=offer;
   session["body"]=body;
+  if (world && session["quote"].as<String>()!=offer) return false;
   session["ticket"]=ticket;
   session["answer"]=answer;
   if (!contract::hexKey(session["slot"]) || session["token"].as<String>()!=token || session["body"].as<String>()!=body || session["question"].as<String>()!=question ||
@@ -183,6 +253,10 @@ void load(char *data) {
     Serial.println(modeName());
     return;
   }
+  if (supportsBrief && d["cmd"]=="brief") {
+    Serial.println("BRIEF 1");
+    return;
+  }
   if (d["cmd"]=="trivia") {
     Serial.println("TRIVIA hourly");
     return;
@@ -192,7 +266,7 @@ void load(char *data) {
     return;
   }
   if (d["cmd"]=="schedule") {
-    Serial.println(hourly && standalone && balance?"HOURLY":"MANUAL");
+    Serial.println(world && standalone?"BRIEF 06 12 18":hourly && standalone && balance?"HOURLY":"MANUAL");
     return;
   }
   if (d["cmd"]=="modes") {
@@ -209,7 +283,7 @@ void load(char *data) {
     if (!standalone || !displayReady || !storageReady ||
         (stage!=Stage::Ready && stage!=Stage::Done) ||
         (session["phase"]!="ready" && session["phase"]!="answer") ||
-        (d["mode"]!="why" && d["mode"]!="haiku" && d["mode"]!="trivia") ||
+        (!validMode(d.as<JsonVariantConst>())) ||
         !plain(seed,160) || strcasestr(seed,"cashu") || !*seed) {
       Serial.println("REJECT"); return;
     }
@@ -221,6 +295,7 @@ void load(char *data) {
     if (!checkpoint("ready")) { Serial.println("REJECT"); return rejectStorage(); }
     stage=Stage::Ready;
     Serial.println("LOADED");
+    if (world) return showBrief();
     draw(modeTitle(),question,"Check offer",funds());
     return;
   }
@@ -271,8 +346,11 @@ void load(char *data) {
   bool pending=d["pending"] | false;
   const char *saved=d["quote"] | "";
   bool local=d["standalone"] | false;
+  if (d["mode"]=="brief" && (!local || pending || !d["answer"].isUnbound())) {
+    Serial.println("REJECT"); return;
+  }
   if (!displayReady || !storageReady || balance || stage==Stage::Blocked ||
-      (!d["mode"].isUnbound() && d["mode"]!="why" && d["mode"]!="haiku" && d["mode"]!="trivia") ||
+      (!d["mode"].isUnbound() && !validMode(d.as<JsonVariantConst>())) ||
       (local && (d["slot"].as<String>()!=session["slot"].as<String>() || (amount>0 && !device::validToken(t,amount)))) ||
       !ssid || !*ssid || strlen(ssid)>32 || !pass || strlen(pass)>63 ||
       !plain(q,380) || strcasestr(q,"cashuB") || strcasestr(q,"cashuA") || !plain(t,8192,true) ||
@@ -311,6 +389,7 @@ void load(char *data) {
   Serial.println("LOADED");
   if (standalone && answer.length()) { page=0; return showAnswer(); }
   stage=pending?Stage::Retry:Stage::Ready;
+  if (world) return showBrief();
   draw(pending?"Recover":modeTitle(),question.substring(0,160),
        pending?"Resume purchase":"Check offer",standalone || balance?funds():"No token loaded");
 }
@@ -368,6 +447,7 @@ void pauseSession() {
 }
 
 void showAnswer() {
+  if (world) return showBrief();
   stage=Stage::Done;
   std::string lines[3];
   poemFits=haiku && modes::verses(answer.c_str(),lines);
@@ -390,7 +470,8 @@ void settleLocal() {
   if (!answer.length() || strcasestr(answer.c_str(),"cashuB") || strcasestr(answer.c_str(),"cashuA")) {
     return rejectStorage();
   }
-  if (trivia) question=modes::topic(esp_random(),question.c_str());
+  if (world) { edition=cutoff=""; question=brief::prompt; }
+  else if (trivia) question=modes::topic(esp_random(),question.c_str());
   else if (haiku) question=modes::nextPoem(answer.c_str()).c_str();
   else question="Why is this so? Explain the underlying cause of: " + answer.substring(0,320);
   if (!tender::consume(session,batchMask)) return rejectStorage();
@@ -451,32 +532,43 @@ void waitForReceipt() {
 void check(bool paid) {
   panel::refillLink=false;
   bool retry=stage==Stage::Retry;
+  const time_t manualStart=world && paid && stage==Stage::Review ? time(nullptr) : 0;
   if (trivia && hourly) triviaSchedule.onRequest(millis(),paid,retry);
   draw("Connecting","Checking Wi-Fi, clock and the one-credit Clear402 offer.");
   if (!panel::healthy()) return;
   String current;
   tender::Plan plan;
   const int required=!standalone?0:(retry || stage==Stage::Review)?int(batchMask):-1;
-  if (!gateway::connect() ||
-      !gateway::quote(body,early,balance,current,session,token,required,plan) ||
+  if ((world && !clockReady()) || !gateway::connect() ||
+      !(world ? gateway::briefing(retry,session,token,balance,required,plan,current,edition,cutoff)
+              : gateway::quote(body,early,balance,current,session,token,required,plan)) ||
       ((retry || stage==Stage::Review) && current!=offer)) {
+    if (world && !retry) return showBrief("No purchase. Check time, Wi-Fi or report availability.");
     stage=retry?Stage::Retry:Stage::Ready;
     panel::refillLink=canRefill();
     panel::breakdown="";
     return draw("Check failed","Check Wi-Fi, time and the Clear402 offer. No payment sent on this attempt.",
                 retry?"Retry same request":"Check offer");
   }
+  if (world) {
+    makeBody();
+    if (body.length()!=brief::bodySize || (retry && session["body"].as<String>()!=body))
+      return rejectStorage();
+  }
   offer=current;
   batchMask=plan.mask;
   tenderAmount=plan.amount;
   if (!paid) {
     if (!balance) {
+      if (world) return showBrief("Offer verified. MENU to add Inference Credits.");
       panel::refillLink=canRefill();
       panel::breakdown="";
       return draw("Offer verified","Clear Brazil Inference Credits. Load up to 100 credits.","Check again","No payment sent");
     }
     stage=Stage::Review;
     reviewTime=millis();
+    if (world) return draw("Brief Now","Buy a separate World Brief? Next scheduled: "+nextBrief()+". EXIT cancels.",
+                           "Confirm - 1 credit",funds(),true);
     return draw(trivia || haiku?modeTitle():"Mistral Small",question.substring(0,160),trivia?"Get fact  -  1 credit":haiku?"Write haiku  -  1 credit":"Answer  -  1 credit",funds(),true);
   }
   if (!balance) return;
@@ -492,11 +584,29 @@ void check(bool paid) {
   stage=Stage::Retry;
   draw("Asking Mistral","Waiting for Clear402 to confirm payment.");
   JsonDocument result;
-  int code=gateway::request(gateway::chat,body,result,batchMask?batch.c_str():token,nullptr,key.c_str(),offer.c_str());
+  int code=gateway::request(world?brief::endpoint:gateway::chat,body,result,batchMask?batch.c_str():token,nullptr,key.c_str(),offer.c_str());
   if (code==409 || code==400) {
     panel::refillLink=false;
     stage=Stage::Blocked;
     return draw("Needs review","Token rejected or already bound. Check the original payment before using it again.");
+  }
+  if (world) {
+    // Only an explicit pre-settlement refusal on the first attempt is safe to abandon.
+    if (!retry && (code==410 || code==502) && result["error"]["code"]=="clear402_error") {
+      batchMask=0;
+      edition=cutoff=offer=body="";
+      if (!checkpoint(answer.length()?"answer":"ready")) return rejectStorage();
+      return showBrief("No charge. Briefing unavailable.");
+    }
+    std::string lines;
+    if (code!=200 || !brief::receipt(result.as<JsonVariantConst>(),edition.c_str(),cutoff.c_str(),
+                                     tenderAmount,token,lines))
+      return draw("Unconfirmed","Resume this exact edition before buying another.","Resume purchase");
+    answer=lines.c_str();
+    if (answer.length()!=lines.size()) return rejectStorage();
+    if (tenderAmount>1) change=result["payment"]["change_token"].as<String>();
+    queuedBrief=brief::afterManual(manualStart,time(nullptr),session["briefSlot"] | 0);
+    return settleLocal();
   }
   auto outcome=contract::assess(result.as<JsonVariantConst>(),early,tenderAmount,token);
   if (code!=200 || outcome==contract::Outcome::Invalid) {
@@ -531,6 +641,7 @@ void showFunds() {
 void hideFunds() {
   showingFunds=false;
   if (stage==Stage::Done) showAnswer();
+  else if (world) showBrief();
   else draw(modeTitle(),question.substring(0,160),"Check offer",funds());
 }
 
@@ -609,7 +720,8 @@ void loop() {
   if (!displayReady) { delay(50); return; }
   if (stage==Stage::Review && millis()-reviewTime>45000) {
     stage=Stage::Ready;
-    draw(modeTitle(),question.substring(0,160),"Check offer",funds());
+    if (world) showBrief();
+    else draw(modeTitle(),question.substring(0,160),"Check offer",funds());
   }
   const auto input=panel::input();
   if (showingFunds) {
@@ -621,6 +733,24 @@ void loop() {
     }
     delay(20);
     return;
+  }
+  if (world && standalone && storageReady &&
+      (stage==Stage::Ready || stage==Stage::Done || stage==Stage::Review)) {
+    bool synced=clockReady();
+    const int last=session["briefSlot"] | 0;
+    int due=brief::due(localClock(),last,synced);
+    if (synced && queuedBrief>last && !due) due=queuedBrief;
+    queuedBrief=0;
+    if (due) {
+      // Consume the local slot before network I/O, including offline/unfunded skips.
+      session["briefSlot"]=due;
+      if (session["briefSlot"].as<int>()!=due || !store.save(session)) return rejectStorage();
+      if (!balance || WiFi.status()!=WL_CONNECTED) return showBrief("Scheduled edition skipped. Check Wi-Fi and credits.");
+      stage=Stage::Ready;
+      check(true);
+      return;
+    }
+    if (stage!=Stage::Review && synced!=clockShown) return showBrief();
   }
   // A scheduled request consumes this loop iteration, including any coincident tap.
   if (triviaSchedule.due(millis(),standalone && hourly && storageReady && trivia,balance,
@@ -635,10 +765,11 @@ void loop() {
     if (stage==Stage::Guide) return welcome();
     if (stage==Stage::Review) {
       stage=Stage::Ready;
+      if (world) return showBrief();
       return draw(modeTitle(),question.substring(0,160),"Check offer",funds());
     }
   }
-  if (stage==Stage::Done && !poemFits) {
+  if (stage==Stage::Done && !world && !poemFits) {
     if (input.action==Action::Previous && page>0) { --page; return showAnswer(); }
     if (input.action==Action::Next && (page+1)*126<answer.length()) { ++page; return showAnswer(); }
   }
@@ -654,7 +785,8 @@ void loop() {
       case Stage::Retry: check(true); break;
       case Stage::Poll: waitForReceipt(); break;
       case Stage::Done:
-        if (!poemFits && (page+1)*126<answer.length()) { ++page; showAnswer(); }
+        if (world && balance) { check(false); break; }
+        if (!world && !poemFits && (page+1)*126<answer.length()) { ++page; showAnswer(); }
         else if (!balance) {
           if (canRefill()) return showFunds();
           answer=""; welcome();

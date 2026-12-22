@@ -133,6 +133,8 @@ def supervise(port, journal):
 
 
 def opening(mode):
+    if mode == "brief":
+        return "World Brief at 06:00, noon and 18:00. One Inference Credit per edition."
     if mode == "trivia":
         return random_topic()
     label, default = (
@@ -188,8 +190,8 @@ def main():
     )
     parser.add_argument(
         "--mode",
-        choices=("why", "haiku", "trivia"),
-        help="Start Infinite Why (default), Infinite Haiku or Random Trivia. Resume uses the saved mode.",
+        choices=("why", "haiku", "trivia", "brief"),
+        help="Start Infinite Why (default), Infinite Haiku, Random Trivia or scheduled World Brief (CrowPanel only). Resume uses the saved mode.",
     )
     mode.add_argument(
         "--switch",
@@ -201,7 +203,15 @@ def main():
         action="store_true",
         help="Standalone trivia only. Spend one credit per hour until empty.",
     )
+    parser.add_argument(
+        "--timezone", choices=("America/Toronto", "UTC"),
+        help="World Brief schedule zone (default America/Toronto).",
+    )
     args = parser.parse_args()
+    if args.timezone and args.mode != "brief":
+        parser.error("--timezone requires --mode brief")
+    if args.mode == "brief" and (args.resume or not (args.switch or args.standalone)):
+        parser.error("World Brief requires --standalone or --switch, outside journal recovery")
     if args.hourly and (
         args.mode != "trivia"
         or not (args.switch or (args.standalone and (args.fund or args.resume)))
@@ -214,7 +224,7 @@ def main():
             "Automatic trivia costs 1 credit per hour until the balance reaches zero."
         )
     if args.switch and not args.mode:
-        parser.error("--switch requires --mode why, haiku or trivia")
+        parser.error("--switch requires --mode why, haiku, trivia or brief")
     if args.mode and (args.wifi or args.forget):
         parser.error("--mode cannot be used with --wifi or --forget")
     selected = args.mode or "why"
@@ -230,20 +240,33 @@ def main():
     ):
         time.sleep(1)
         exchange(port, {"cmd": "hello"}, b"SMARTTHING/3")
-        if port.readline().strip() not in (b"DISPLAY V1", b"DISPLAY V2", b"DISPLAY CROWPANEL"):
+        display = port.readline().strip()
+        if display not in (b"DISPLAY V1", b"DISPLAY V2", b"DISPLAY CROWPANEL"):
             raise SystemExit("Check the display and restart the board.")
+        if selected == "brief":
+            if display != b"DISPLAY CROWPANEL":
+                raise SystemExit("World Brief requires CrowPanel firmware.")
+            exchange(port, {"cmd": "brief"}, b"BRIEF 1")
+            zone = args.timezone or "America/Toronto"
+            print(f"World Brief buys at 06:00, 12:00 and 18:00 ({zone}). "
+                  "Each scheduled or confirmed manual briefing costs one credit.")
         if args.switch:
             if selected == "trivia":
                 exchange(port, {"cmd": "trivia"}, b"TRIVIA hourly")
-            else:
+            elif selected != "brief":
                 exchange(port, {"cmd": "modes"}, b"MODES why haiku")
             print(
                 "Starting a new chain replaces the last response. Your balance stays on the device."
             )
             switch = {"cmd": "switch", "mode": selected, "question": opening(selected)}
+            if selected == "brief":
+                switch["timezone"] = zone
             if args.hourly:
                 switch["hourly"] = True
             exchange(port, switch, b"LOADED")
+            if selected == "brief":
+                print("World Brief saved. Press OK for Brief Now.")
+                return
             title = (
                 "Random Trivia"
                 if selected == "trivia"
@@ -336,6 +359,8 @@ def main():
         else:
             packet = {"question": question, "token": "", "amount": 0}
         packet["mode"] = selected
+        if selected == "brief":
+            packet["timezone"] = zone
         if args.hourly:
             packet["hourly"] = True
         if args.standalone:
