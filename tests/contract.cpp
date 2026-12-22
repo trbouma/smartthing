@@ -34,5 +34,27 @@ int main(int argc,char** argv) {
   assert(assess(true)==Outcome::Settled);
   r["payment"]["change"]=1;
   assert(assess(true)==Outcome::Invalid);
+  assert(contract::changeOffer(t.as<JsonVariantConst>(),100));
+  assert(!contract::changeOffer(t.as<JsonVariantConst>(),101));
+  t["change"]["max_tender"]=10;
+  assert(!contract::changeOffer(t.as<JsonVariantConst>(),100));
+  auto p=r["payment"];
+  for (auto name: {"mint","unit","keyset"}) p[name]=t[name];
+  p["received"]=100;
+  p["charged"]=1;
+  p["change"]=99;
+  p["change_token"]="cashuBsynthetic";
+  auto split=[&]() {return contract::assess(r.as<JsonVariantConst>(),true,100,"cashuBoriginal");};
+  assert(split()==Outcome::Settled);
+  for (auto field: {"mint","unit","keyset","received","charged","change","change_token"}) {
+    JsonDocument bad=r;
+    bad["payment"][field]="wrong";
+    assert(contract::assess(bad.as<JsonVariantConst>(),true,100)==Outcome::Invalid);
+  }
+  p["change"]=98;
+  assert(split()==Outcome::Invalid);
+  p["change"]=99;
+  r["settlement"]="pending";
+  assert(split()==Outcome::Invalid);
   std::cout<<"Offer and settlement tests passed\n";
 }

@@ -1,4 +1,5 @@
-"""Provision SmartThing over USB. No network, wallet, or local secret files."""
+"""Provision SmartThing over USB. Keep this terminal open for funded sessions."""
+
 import argparse
 import base64
 import getpass
@@ -12,76 +13,221 @@ import cbor2
 import serial
 from serial.tools.list_ports import comports
 
+if __package__:
+    from .journal import DEFAULT_PATH, Journal
+else:
+    from journal import DEFAULT_PATH, Journal
+
 MINT = "https://brazil-mint.safebox.dev"
 UNIT = "cmu-008057f10479383f"
-KEYSET = bytes.fromhex("01cce3f368fe30d2557424c024ad6f6d5320f7934129c7d6b914fd9e2e5e3354e7")
+KEYSET = bytes.fromhex(
+    "01cce3f368fe30d2557424c024ad6f6d5320f7934129c7d6b914fd9e2e5e3354e7"
+)
 DEFAULT = "In two short sentences, why is the sky blue?"
 
 
-def valid_token(token):
+def token_amount(token):
     """Check asset and amount. Only the gateway and mint can settle a proof."""
-    if not re.fullmatch(r"cashuB[A-Za-z0-9_-]{1,2040}={0,2}", token):
-        return False
+    if not re.fullmatch(r"cashuB[A-Za-z0-9_-]{1,8184}={0,2}", token):
+        return 0
     try:
         stream = io.BytesIO(base64.urlsafe_b64decode(token[6:] + "==="))
         value = cbor2.load(stream)
         if stream.read() or value["m"] != MINT or value["u"] != UNIT:
-            return False
-        group, = value["t"]
-        proof, = group["p"]
-        return (
-            group["i"] == KEYSET and type(proof["a"]) is int and proof["a"] == 1
-            and isinstance(proof["c"], bytes) and len(proof["c"]) == 33
-            and proof["c"][0] in (2, 3) and isinstance(proof["s"], str)
-            and 0 < len(proof["s"]) <= 512 and "w" not in proof
-            and not proof["s"].lstrip().startswith(("[", "{"))
-        )
-    except (ValueError, TypeError, KeyError, cbor2.CBORDecodeError, RecursionError, OverflowError):
-        return False
+            return 0
+        (group,) = value["t"]
+        if group["i"] != KEYSET or not isinstance(group["p"], list):
+            return 0
+        total = 0
+        seen = set()
+        for proof in group["p"]:
+            amount, secret, sig = proof["a"], proof["s"], proof["c"]
+            if not (
+                type(amount) is int
+                and 1 <= amount <= 100
+                and not amount & (amount - 1)
+                and isinstance(sig, bytes)
+                and len(sig) == 33
+                and sig[0] in (2, 3)
+                and isinstance(secret, str)
+                and 0 < len(secret) <= 512
+                and not secret.lstrip().startswith(("[", "{"))
+                and "w" not in proof
+                and secret not in seen
+            ):
+                return 0
+            seen.add(secret)
+            total += amount
+        return total if total <= 100 else 0
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        cbor2.CBORDecodeError,
+        RecursionError,
+        OverflowError,
+    ):
+        return 0
+
+
+def valid_token(token):
+    return token_amount(token) == 1
 
 
 def exchange(port, message, expected):
-    port.write(json.dumps(message, separators=(",", ":")).encode() + b"\n")
+    send(port, message)
     deadline = time.monotonic() + 6
     while time.monotonic() < deadline:
         line = port.readline(200).strip()
         if line == expected:
             return
         if line == b"REJECT":
-            raise SystemExit("Device refused configuration. Finish any pending purchase first.")
+            raise SystemExit(
+                "Device refused configuration. Finish any pending purchase first."
+            )
     raise SystemExit("No acknowledgement. Check the display and USB connection.")
+
+
+def send(port, message):
+    packet = json.dumps(message, separators=(",", ":")).encode() + b"\n"
+    if len(packet) > 12288:
+        raise ValueError
+    for offset in range(0, len(packet), 128):
+        part = packet[offset : offset + 128]
+        if port.write(part) != len(part):
+            raise OSError
+        time.sleep(0.005)
+
+
+def supervise(port, journal):
+    print(
+        "Leave this terminal open. Each Why tap costs one credit. Ctrl-C pauses the session."
+    )
+    buf = bytearray()
+    while journal.state["amount"]:
+        buf.extend(port.readline(16384))
+        if len(buf) > 16384:
+            raise ValueError
+        if not buf.endswith(b"\n"):
+            continue
+        event = json.loads(buf)
+        buf.clear()
+        s = journal.state
+        if event["event"] == "prepare":
+            journal.prepare(s["key"], event["quote"])
+            send(port, {"cmd": "proceed", "key": s["key"]})
+        elif event["event"] == "save" and s["quote"] is not None:
+            send(port, {"cmd": "accept", "key": s["key"]})
+        elif event["event"] == "result":
+            journal.settle(event, token_amount)
+            new = journal.state
+            send(port, {"cmd": "saved", "key": new["key"], "question": new["question"]})
+            print(f"Answer {new['turn']} settled. {new['amount']} credits remaining.")
+        else:
+            raise ValueError
+    print("Budget exhausted. No further payment will be sent.")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--port", help="USB serial port (auto-selects one Espressif USB JTAG device)")
-    parser.add_argument("--fund", action="store_true", help="Load one Inference Credit. Requires device confirmation.")
+    parser.add_argument(
+        "--port",
+        help="USB serial port (defaults to the sole Espressif USB JTAG device)",
+    )
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--fund", action="store_true", help="Load 1 to 100 Inference Credits."
+    )
+    mode.add_argument(
+        "--resume",
+        action="store_true",
+        help="Recover the saved budget after restarting the board.",
+    )
+    parser.add_argument(
+        "--journal", default=DEFAULT_PATH, help="Path to the encrypted budget file."
+    )
     args = parser.parse_args()
-    ports = [p.device for p in comports() if (p.vid,p.pid) == (0x303A,0x1001)]
+    ports = [p.device for p in comports() if (p.vid, p.pid) == (0x303A, 0x1001)]
     if not args.port and len(ports) != 1:
         raise SystemExit("Connect one SmartThing or specify --port.")
     warnings.simplefilter("error", getpass.GetPassWarning)
-    with serial.Serial(args.port or ports[0], 115200, timeout=.3, write_timeout=4) as port:
+    with serial.Serial(
+        args.port or ports[0], 115200, timeout=0.3, write_timeout=5
+    ) as port:
         time.sleep(1)
-        exchange(port, {"cmd":"hello"}, b"SMARTTHING/1")
+        exchange(port, {"cmd": "hello"}, b"SMARTTHING/2")
+        if port.readline().strip() not in (b"DISPLAY V1", b"DISPLAY V2"):
+            raise SystemExit("Check the touchscreen and restart the board.")
+        journal = None
+        if args.fund or args.resume:
+            password = getpass.getpass(
+                "Journal passphrase (hidden, at least 12 characters): "
+            )
+            if len(password) < 12:
+                raise SystemExit("Choose a longer passphrase.")
+            if not args.resume and getpass.getpass("Confirm passphrase: ") != password:
+                raise SystemExit("Passphrases differ.")
+            journal = Journal(args.journal, password, args.resume)
         ssid = input("2.4 GHz Wi-Fi name: ")
         password = getpass.getpass("Wi-Fi password (hidden): ")
         if not 1 <= len(ssid.encode()) <= 32 or len(password.encode()) > 63:
             raise SystemExit("Invalid Wi-Fi name or password length.")
-        question = input(f"Question [{DEFAULT}]: ").strip() or DEFAULT
-        if len(question)>160 or not question.isascii() or not question.isprintable() or "cashu" in question.lower():
-            raise SystemExit("Use up to 160 printable ASCII characters without payment secrets.")
-        token = ""
+        if not args.resume:
+            question = input(f"Question [{DEFAULT}]: ").strip() or DEFAULT
+            if (
+                len(question) > 160
+                or not question.isascii()
+                or not question.isprintable()
+                or "cashu" in question.lower()
+            ):
+                raise SystemExit(
+                    "Use up to 160 printable ASCII characters without payment secrets."
+                )
         if args.fund:
-            token = getpass.getpass("Paste ONE Clear Brazil Inference Credit (hidden): ").strip()
-            if not valid_token(token):
-                raise SystemExit("Expected a single one-credit Inference token from Clear Brazil.")
-        exchange(port, dict(cmd="load",ssid=ssid,password=password,question=question,token=token), b"LOADED")
-        print("Loaded in RAM. Follow the touchscreen. Keep the original token and question for recovery." if token else "Loaded in RAM. Tap Check offer for an unpaid test.")
+            token = getpass.getpass(
+                "Paste a Clear Brazil Inference token (1-100 credits, hidden): "
+            ).strip()
+            amount = token_amount(token)
+            if not amount:
+                raise SystemExit(
+                    "Expected a 1-100 credit Inference token from Clear Brazil."
+                )
+            journal.start(token, amount, question)
+        if journal:
+            s = journal.state
+            print(f"Budget: {s['amount']} credits. Saved to {journal.path}.")
+            packet = {
+                "question": s["question"],
+                "token": s["token"],
+                "key": s["key"],
+                "amount": s["amount"],
+                "pending": s["quote"] is not None,
+                "quote": s["quote"] or "",
+            }
+        else:
+            packet = {"question": question, "token": "", "amount": 0}
+        exchange(
+            port, dict(cmd="load", ssid=ssid, password=password, **packet), b"LOADED"
+        )
+        if journal:
+            supervise(port, journal)
+        else:
+            print("Loaded in RAM. Tap Check offer for an unpaid test.")
 
 
 if __name__ == "__main__":
     try:
         main()
-    except (serial.SerialException, getpass.GetPassWarning, EOFError, KeyboardInterrupt):
-        raise SystemExit("Stopped. Use a private interactive terminal and check your USB connection.") from None
+    except (
+        OSError,
+        serial.SerialException,
+        getpass.GetPassWarning,
+        EOFError,
+        KeyboardInterrupt,
+        KeyError,
+        ValueError,
+        TypeError,
+    ):
+        raise SystemExit(
+            "Stopped. For a saved budget, restart the board and use --resume with the same journal."
+        ) from None

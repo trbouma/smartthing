@@ -1,9 +1,13 @@
-# SmartThing
+# SmartThing · Infinite Why
 
-Buy one short LLM answer from a Waveshare ESP32-S3-Touch-AMOLED-1.8 using
-one Clear Brazil Inference Credit. The Mac provisions the device over USB.
-The ESP32 makes the HTTPS requests itself, without an agent harness, an
-on-device wallet or a provider API key.
+Ask a question on a Waveshare ESP32-S3-Touch-AMOLED-1.8, then tap **Why?**
+to explore the cause behind each answer. Each paid tap buys one Clear402
+chat completion with one Clear Brazil Inference Credit. A 100-credit token
+can fund up to 100 settled answers at this price. Nothing runs automatically.
+
+The ESP32 connects to Clear402 over Wi-Fi. The Mac loads the board over USB
+and keeps an encrypted recovery journal. Keep the loader running while you
+use the device. The ESP32 needs no model provider account or API key.
 
 ## Set up Poetry
 
@@ -23,63 +27,83 @@ PlatformIO manages the ESP32 toolchain and C++ libraries pinned in
 
 ## Try it on a flashed board
 
-1. Power the board by USB. Look for **Ask an LLM**. Tap **How to load**,
-   then **Back** to check the touch panel. The footer shows the detected
-   hardware revision.
-2. With this directory open in a private Mac terminal, run the unpaid test.
-   Close any other serial monitor first.
+Connect the board to a trusted Mac by USB. Look for **Infinite Why**.
+Tap **How to load** and **Back** to check touch. Use the repository root in
+a private terminal and close other serial monitors.
 
-   ```sh
-   poetry run python tools/load.py
-   ```
+### Check the price for free
 
-3. Enter a 2.4 GHz network name and password. Press Return for the example
-   question or enter up to 160 printable ASCII characters. The password
-   prompt hides input. The device needs Internet access, DNS, NTP and HTTPS.
-4. Tap **Check offer**. **Offer verified** means the board contacted
-   Clear402 and matched the current terms and HTTP 402 challenge. This
-   check sends your question to the gateway without a token. It buys nothing.
-5. For a paid test, issue **exactly 1 Inference Credit** in OakGate using
-   the Clear Brazil mint. Save a private copy of the original token and
-   question for recovery. Run the loader again with funding enabled.
+```sh
+poetry run python tools/load.py
+```
 
-   ```sh
-   poetry run python tools/load.py --fund
-   ```
+Enter 2.4 GHz Wi-Fi details and the first question, or press Return for
+the sky example. Use up to 160 printable ASCII characters. Tap **Check
+offer**. The gateway receives the question and returns an HTTP 402 challenge.
+**Offer verified** means the terms matched. No token is needed. The
+device needs DNS, NTP and HTTPS.
 
-6. Paste the cashuB token at the hidden prompt. Tap **Check offer**,
-   read the question and price, lift your finger, then tap **Pay 1 credit
-   and ask**. This sends the question to Mistral Small 3.2 through
-   OpenRouter. Keep power connected until **Answer** appears. Longer
-   answers have a **Next page** button. A new question needs a new token.
+### Load a budget and ask
+
+Issue one CashuB token for 1–100 **Inference Credits** from the Clear Brazil
+mint in OakGate. Other units, sats and conditional proofs are unsupported.
+
+```sh
+poetry run python tools/load.py --fund
+```
+
+1. Choose and confirm a private journal passphrase of at least 12 characters.
+   Save it securely. Enter your Wi-Fi details, opening question and token
+   at the prompts. Passwords and tokens are hidden. Use a trusted USB cable
+   and terminal. Never put secrets on the command line or in chat.
+2. Leave the terminal open. Tap **Check offer** and review the price.
+   Tap **Answer** to spend one credit. Read the answer and remaining budget.
+   **Next page** and **Check receipt** are free.
+3. Tap **Why?** to spend one more credit. The next question asks for the
+   underlying cause of the last answer, using up to its first 320 characters.
+   There is no extra paid call to generate the follow-up. When the budget
+   reaches zero the paid button disappears. Use a fresh token to start again.
 
 If autodetection fails, add `--port /dev/cu.usbmodem101` using the actual
-port on your Mac. Never put the token or password on the command line.
-Treat the USB host and board as trusted. The serial link is plaintext and
-the device handshake is a compatibility check, not authentication.
+Mac port. The serial link is plaintext. The handshake is for compatibility.
+Only use a trusted device and host.
 
-## Payment boundary and recovery
+## Pause and recover
 
-The device pins `https://compute.safebox.dev`, the `inference-mistral`
-route, the full model ID, price, mint, unit, keyset and Cashu challenge.
-The helper checks the token locally. Only settlement establishes value.
-Other credits, sats, conditional proofs and change are outside this first demo.
-The question includes a fixed request for a short plain ASCII answer.
+Wait for the terminal to report the settled balance, then press Ctrl-C.
+To continue, restart the board and run
 
-The board checks the offer again immediately before submitting the token
-in the X-Cashu header. It follows no redirects. An early answer stays in
-memory until the settlement ticket confirms payment. **Check receipt**
-only polls the ticket. **Retry same request** repeats the original request
-using Clear402's deterministic exact-payment retry key. Never replace an
-uncertain payment with a new token. For a conflict or a review state,
-reconcile the original transaction with the gateway operator.
+```sh
+poetry run python tools/load.py --resume
+```
 
-The app keeps credentials and payment state in RAM. It disables Wi-Fi
-credential persistence and omits a flash crash dump partition. Resetting
-loses the session. If interrupted, use the same firmware, original token
-and identical question to resume with unchanged terms. Avoid sharing
-secrets in prompts or screenshots. The board does not provide secure
-custody, hardware authentication or a durable payment journal.
+Use the same passphrase and enter Wi-Fi details again. **Resume purchase**
+replays an interrupted request with the original question, token, quote and
+private retry key. A completed turn instead loads the remaining token and
+the next question. No payment occurs until you tap. If the original offer
+has changed or the gateway reports a conflict, reconcile with the operator.
+Never fund a replacement purchase while one is unresolved.
+
+The helper stores the current budget at `~/.local/state/smartthing/why.enc`.
+It uses scrypt and Fernet, writes atomically and refuses to overwrite unspent
+funds. Supply the same `--journal PATH` when funding and resuming a different
+journal. Protect the file and passphrase. Losing either can strand funds.
+Do not spend an old token or roll back to a stale journal. Only the latest
+change token represents the remaining balance. The journal retains the
+current question and most recent answer excerpt, never the Wi-Fi password.
+
+## Payment boundary
+
+The board checks the HTTPS gateway, `inference-mistral` route, Mistral Small
+3.2 model through OpenRouter, mint, unit, keyset, one-credit price and
+Cashu challenge. It rechecks terms on paid taps. For larger tokens, the Mac
+records the offer quote before authorizing the paid request. SmartThing
+checks the settled receipt and the Mac verifies the returned token's asset,
+proof structure and amount before making the next turn available. The last
+credit follows the exact-payment path, including receipt polling when needed.
+Local checks cannot prove spendability. This prototype trusts Clear402 to
+return fresh change and requires a connected Mac. Keep sensitive information
+out of prompts. Tokens and credentials live in RAM on the board.
 
 ## Build and install
 

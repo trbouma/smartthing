@@ -24,7 +24,8 @@ bool connect() {
 
 // Only call fixed HTTPS routes. No redirects, tracing or insecure TLS fallback.
 int request(const char *path, const String& body, JsonDocument& out,
-            const char *token=nullptr, const char *ticket=nullptr) {
+            const char *token=nullptr, const char *ticket=nullptr,
+            const char *key=nullptr, const char *quote=nullptr) {
   WiFiClientSecure tls;
   tls.setCACert(rootCA);
   HTTPClient http;
@@ -35,7 +36,12 @@ int request(const char *path, const String& body, JsonDocument& out,
   if (!http.begin(tls,String(base)+path)) return -1;
   const char *headers[] = {"X-Cashu"};
   http.collectHeaders(headers,1);
-  if (token) http.addHeader("X-Cashu",token);
+  if (token) {
+    if (!contract::hexKey(key)) return -4;
+    http.addHeader("X-Cashu",token);
+    http.addHeader("Idempotency-Key",key);
+    if (quote && *quote) http.addHeader("X-Clear402-Change",quote);
+  }
   if (ticket) http.addHeader("X-Clear402-Ticket",ticket);
   if (body.length()) http.addHeader("Content-Type","application/json");
   int status=body.length()?http.POST(body):http.GET();
@@ -47,10 +53,15 @@ int request(const char *path, const String& body, JsonDocument& out,
   return status;
 }
 
-bool quote(const String& body, bool &early) {
+bool quote(const String& body, bool &early, int amount, String &offer) {
   JsonDocument t;
   if (request(terms,"",t)!=200 || !contract::matches(t.as<JsonVariantConst>())) return false;
   early=t["early_reply"].as<bool>();
+  if (amount>1) {
+    if (!contract::changeOffer(t.as<JsonVariantConst>(),amount)) return false;
+    offer=t["change"]["quote"].as<String>();
+    if (offer.length()!=64) return false;
+  }
   t.clear();
   return request(chat,body,t)==402;
 }
