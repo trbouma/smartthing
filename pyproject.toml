@@ -1,0 +1,11 @@
+[tool.poetry]
+name = "smartthing"
+version = "0.1.0"
+description = "ESP32-S3 Cashu client for Clear402"
+package-mode = false
+
+[tool.poetry.dependencies]
+python = ">=3.12,<3.13"
+platformio = ">=6.1.18,<7"
+pyserial = "3.5"
+cbor2 = ">=5.6.5,<6"

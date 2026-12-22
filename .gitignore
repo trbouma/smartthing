@@ -1,0 +1,7 @@
+.pio/
+.venv/
+__pycache__/
+*.bin
+*.log
+.env*
+.vscode/
