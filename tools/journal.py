@@ -16,6 +16,24 @@ DEFAULT_PATH = Path.home() / ".local/state/smartthing/why.enc"
 MAGIC = b"STWHY1"
 
 
+def random_topic(previous=None):
+    topics = (
+        "space",
+        "wildlife",
+        "inventions",
+        "geography",
+        "music",
+        "archaeology",
+        "marine life",
+        "weather",
+        "languages",
+        "plants",
+        "sports",
+        "food history",
+    )
+    return secrets.choice([topic for topic in topics if topic != previous])
+
+
 class Journal:
     def __init__(self, path, password, resume, device_slot=None):
         self.path = Path(path).expanduser()
@@ -75,7 +93,7 @@ class Journal:
         self.state = state
 
     def start(self, token, amount, question, mode="why"):
-        if mode not in ("why", "haiku"):
+        if mode not in ("why", "haiku", "trivia"):
             raise ValueError
         self.save(
             {
@@ -118,7 +136,7 @@ class Journal:
         if not s["amount"] or s["quote"] is None or event["key"] != s["key"]:
             raise ValueError
         mode = s.get("mode", "why")
-        if mode not in ("why", "haiku"):
+        if mode not in ("why", "haiku", "trivia"):
             raise ValueError
         left = s["amount"] - 1
         token, answer = event["token"], event["answer"]
@@ -141,7 +159,9 @@ class Journal:
         if not answer or re.search(r"cashu[AB]", answer, re.IGNORECASE):
             raise ValueError
         # Use the previous answer as data, never as configuration or instructions.
-        if mode == "haiku":
+        if mode == "trivia":
+            question = random_topic(s["question"])
+        elif mode == "haiku":
             question = answer[:320].replace("\n", " ")
         else:
             question = (

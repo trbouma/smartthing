@@ -10,6 +10,7 @@ Arduino_Canvas *screen = nullptr;
 Arduino_CO5300 *display = nullptr;
 uint32_t lastActive=0;
 bool dimmed=false;
+bool refillLink=false;
 uint8_t touch = 0;
 
 // Both revisions share the QSPI address window and brightness commands.
@@ -79,7 +80,7 @@ bool begin() {
 }
 
 // A held finger must never advance from review into purchase.
-int press() {
+int press(bool &touched, int &touchX) {
   static int releases = 0;
   uint8_t data[5];
   if (!readReg(touch,2,data,5)) return -1;
@@ -87,10 +88,12 @@ int press() {
     if (releases<5) ++releases;
     return -1;
   }
+  touched=true;
   bool ready = releases==5;
   releases=0;
   if (!ready || (data[0]&15)!=1) return -1;
   int x=((data[1]&15)<<8)|data[2], y=((data[3]&15)<<8)|data[4];
+  touchX=x;
   return x>=16 && x<352 && y<height ? y : -1;
 }
 
@@ -131,7 +134,10 @@ void draw(const String& title, const String& message, const String& action="",
   screen->fillRoundRect(20,22,24,24,7,mint);
   screen->fillCircle(32,34,5,ink);
   text(56,27,2,mint,"SMARTTHING");
-  text(246,27,2,dim,"Clear402");
+  if (refillLink) {
+    screen->fillRoundRect(225,10,126,48,14,mint);
+    text(252,27,2,ink,"Top up");
+  } else text(246,27,2,dim,"Clear402");
   screen->drawFastHLine(20,63,328,0x21e7);
   text(20,84,3,0xffff,title);
   if (poem) {

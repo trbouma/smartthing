@@ -104,6 +104,18 @@ class TestRecovery(unittest.TestCase):
             "Why is this so? Explain the underlying cause of: Light scatters.",
         )
 
+    def test_trivia_recovery(self):
+        self.j.start(token(2), 2, "space", "trivia")
+        key = self.j.state["key"]
+        self.j.prepare(key, "a" * 64)
+        self.j.lock.close()
+        j = Journal(self.path, "private test passphrase", True)
+        self.addCleanup(j.lock.close)
+        self.assertEqual(j.state["question"], "space")
+        j.settle({"key": key, "token": token(1), "answer": "A fact."}, token_amount)
+        self.assertEqual((j.state["mode"], j.state["amount"]), ("trivia", 1))
+        self.assertNotIn(j.state["question"], ("space", "A fact."))
+
     def test_full_loop(self):
         board = Board(self.j)
         output = io.StringIO()

@@ -16,9 +16,9 @@ import serial
 from serial.tools.list_ports import comports
 
 if __package__:
-    from .journal import DEFAULT_PATH, Journal
+    from .journal import DEFAULT_PATH, Journal, random_topic
 else:
-    from journal import DEFAULT_PATH, Journal
+    from journal import DEFAULT_PATH, Journal, random_topic
 
 MINT = "https://brazil-mint.safebox.dev"
 UNIT = "cmu-008057f10479383f"
@@ -124,7 +124,7 @@ def supervise(port, journal):
             journal.settle(event, token_amount)
             new = journal.state
             send(port, {"cmd": "saved", "key": new["key"], "question": new["question"]})
-            label = "Haiku" if new["mode"] == "haiku" else "Answer"
+            label = {"trivia": "Fact", "haiku": "Haiku", "why": "Answer"}[new["mode"]]
             unit = "credit" if new["amount"] == 1 else "credits"
             print(f"{label} {new['turn']} settled. {new['amount']} {unit} left.")
         else:
@@ -133,6 +133,8 @@ def supervise(port, journal):
 
 
 def opening(mode):
+    if mode == "trivia":
+        return random_topic()
     label, default = (
         ("Opening image", "The first snow of winter")
         if mode == "haiku"
@@ -186,17 +188,33 @@ def main():
     )
     parser.add_argument(
         "--mode",
-        choices=("why", "haiku"),
-        help="Start Infinite Why (default) or Infinite Haiku. Resume uses the saved mode.",
+        choices=("why", "haiku", "trivia"),
+        help="Start Infinite Why (default), Infinite Haiku or Random Trivia. Resume uses the saved mode.",
     )
     mode.add_argument(
         "--switch",
         action="store_true",
         help="Replace the standalone conversation, retaining credits and Wi-Fi.",
     )
+    parser.add_argument(
+        "--hourly",
+        action="store_true",
+        help="Standalone trivia only. Spend one credit per idle hour until empty.",
+    )
     args = parser.parse_args()
+    if args.hourly and (
+        args.mode != "trivia"
+        or not (args.switch or (args.standalone and (args.fund or args.resume)))
+    ):
+        parser.error(
+            "--hourly requires --mode trivia and --switch or standalone funding/resume"
+        )
+    if args.hourly:
+        print(
+            "Automatic trivia costs 1 credit per idle hour until the balance reaches zero."
+        )
     if args.switch and not args.mode:
-        parser.error("--switch requires --mode why or --mode haiku")
+        parser.error("--switch requires --mode why, haiku or trivia")
     if args.mode and (args.wifi or args.forget):
         parser.error("--mode cannot be used with --wifi or --forget")
     selected = args.mode or "why"
@@ -215,16 +233,23 @@ def main():
         if port.readline().strip() not in (b"DISPLAY V1", b"DISPLAY V2"):
             raise SystemExit("Check the touchscreen and restart the board.")
         if args.switch:
-            exchange(port, {"cmd": "modes"}, b"MODES why haiku")
+            if selected == "trivia":
+                exchange(port, {"cmd": "trivia"}, b"TRIVIA hourly")
+            else:
+                exchange(port, {"cmd": "modes"}, b"MODES why haiku")
             print(
                 "Starting a new chain replaces the last response. Your balance stays on the device."
             )
-            exchange(
-                port,
-                {"cmd": "switch", "mode": selected, "question": opening(selected)},
-                b"LOADED",
+            switch = {"cmd": "switch", "mode": selected, "question": opening(selected)}
+            if args.hourly:
+                switch["hourly"] = True
+            exchange(port, switch, b"LOADED")
+            title = (
+                "Random Trivia"
+                if selected == "trivia"
+                else f"Infinite {selected.title()}"
             )
-            print(f"Infinite {selected.title()} saved. Tap Check offer on SmartThing.")
+            print(f"{title} saved. Tap Check offer on SmartThing.")
             return
         if args.forget:
             exchange(port, {"cmd": "forget"}, b"LOADED")
@@ -257,11 +282,13 @@ def main():
             stack.callback(journal.lock.close)
         if args.resume:
             selected = journal.state.get("mode", "why")
-            if selected not in ("why", "haiku") or (
+            if selected not in ("why", "haiku", "trivia") or (
                 args.mode and selected != args.mode
             ):
                 raise SystemExit("Resume requires the saved mode. Omit --mode.")
-        if selected == "haiku":
+        if selected == "trivia":
+            exchange(port, {"cmd": "trivia"}, b"TRIVIA hourly")
+        elif selected == "haiku":
             exchange(port, {"cmd": "modes"}, b"MODES why haiku")
         ssid = input("2.4 GHz Wi-Fi name: ")
         password = getpass.getpass("Wi-Fi password (hidden): ")
@@ -309,6 +336,8 @@ def main():
         else:
             packet = {"question": question, "token": "", "amount": 0}
         packet["mode"] = selected
+        if args.hourly:
+            packet["hourly"] = True
         if args.standalone:
             packet.update(standalone=True, slot=slot)
             if journal:

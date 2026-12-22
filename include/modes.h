@@ -35,3 +35,35 @@ inline bool verses(const std::string &answer, std::string (&lines)[3]) {
   return count==3;
 }
 }
+
+#include <cstdint>
+namespace modes {
+inline std::string triviaPrompt(const std::string &topic) {
+  return "Give one surprising, well-established trivia fact about "+topic+
+    ". Choose an unusual example. Plain ASCII, at most 120 characters. No title, question or preamble.";
+}
+
+inline const char *topic(uint32_t random, const std::string &previous) {
+  static const char *const topics[]={
+    "volcanoes","ancient inventions","deep sea life","the Moon","languages",
+    "birds","the history of food","musical instruments","unusual plants",
+    "early computers","glaciers","architecture","the solar system","maps",
+    "insects","shipwrecks","everyday physics","lost cities","animal senses",
+    "weather","mathematics","dinosaurs","optical illusions","ocean currents"
+  };
+  constexpr size_t count=sizeof(topics)/sizeof(*topics);
+  size_t i=random%count;
+  return previous==topics[i]?topics[(i+1)%count]:topics[i];
+}
+
+struct IdleRefresh {
+  static constexpr uint32_t interval=3600000;
+  uint32_t last=0;
+  void reset(uint32_t now) { last=now; }
+  bool due(uint32_t now, bool enabled, int balance, bool idle) {
+    if (!enabled || balance<=0 || !idle || uint32_t(now-last)<interval) return false;
+    reset(now); // A failed quote also consumes this interval. Never catch up.
+    return true;
+  }
+};
+}

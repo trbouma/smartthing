@@ -1,4 +1,4 @@
-# SmartThing · Infinite Why and Infinite Haiku
+# SmartThing · Infinite Why, Infinite Haiku and Random Trivia
 
 Ask a question on a Waveshare ESP32-S3-Touch-AMOLED-1.8, then tap **Why?**
 to explore the cause behind each answer. Or give **Infinite Haiku** an opening
@@ -7,7 +7,7 @@ a new scene. Each result shows the remaining credits, including zero.
 
 Each paid tap buys one Clear402
 chat completion with one Clear Brazil Inference Credit. A 100-credit token
-can fund up to 100 settled answers at this price. Nothing runs automatically.
+can fund up to 100 settled answers at this price. Only standalone Random Trivia with the explicit `--hourly` option can spend automatically.
 
 The ESP32 connects directly to Clear402 over Wi-Fi. After a one-time USB
 setup, standalone mode keeps the latest Cashu token and conversation state
@@ -52,6 +52,37 @@ without `--standalone`. New sessions default to Why. Use `--resume` without
 a mode for a Mac journal. The board and journal remember the mode, and older
 sessions resume in Why. Finish any pending payment before switching.
 A switch does not require a new token or make a paid request.
+
+## Random Trivia
+
+SmartThing picks a random topic and asks for a short, surprising fact.
+AI-generated facts can be inaccurate. On an idle, funded standalone device,
+enable automatic refresh over USB with
+
+```sh
+poetry run python tools/load.py --switch --mode trivia --hourly
+```
+
+**Each idle hour costs one Inference Credit, up to 24 automatic purchases
+per day, until the loaded balance runs out.** Manual purchases cost one
+additional credit each. Tap **Check offer**, then **Get fact** for the first
+fact now, or wait an hour. Tap **Next fact** to request another one.
+
+Every touch (including waking the display), settled result or restart starts
+a fresh hour. The schedule survives power loss. Missed hours never accumulate.
+The device checks the one-credit price and change terms before each purchase.
+A failed offer check waits another hour. An unresolved payment pauses automatic
+purchases until you recover it manually.
+
+To turn automatic spending off, start a new manual session with
+
+```sh
+poetry run python tools/load.py --switch --mode trivia
+```
+
+Switching replaces the displayed fact and retains the budget. Why, Haiku and
+tethered USB sessions always require a tap. For a fresh standalone budget use
+`--standalone --fund --mode trivia` and optionally add `--hourly`.
 
 ## Battery mode
 
@@ -170,7 +201,7 @@ current question and most recent answer excerpt, never the Wi-Fi password.
 
 The board checks the HTTPS gateway, `inference-mistral` route, Mistral Small
 3.2 model through OpenRouter, mint, unit, keyset, one-credit price and
-Cashu challenge. It rechecks terms on paid taps. For larger tokens, the active journal
+Cashu challenge. It rechecks terms before every purchase. For larger tokens, the active journal
 records the offer quote before authorizing the paid request. SmartThing
 checks the settled receipt and the active client verifies the returned token's asset,
 proof structure and amount before making the next turn available. The last
@@ -219,3 +250,39 @@ curl -fsS 'https://compute.safebox.dev/api/terms?route=inference-mistral' > .pio
 ```
 
 See [Clear402 chat payments](https://trbouma.github.io/clear402/api-reference/chat-completions/).
+
+## Top up from OakGate over Bluetooth
+
+The Android wallet 0.7 pilot can deliver one already-issued Clear Brazil
+Inference token (1–100 credits) to a Wi-Fi provisioned standalone board.
+This works with Why, Haiku and Trivia. Keep the phone and board in sight.
+
+1. In OakGate use **Send payment → Issue token** with Inference Credits.
+   Issuance withdraws the credits even if delivery is cancelled. Keep the
+   issued token page open. Do not copy or spend the same token elsewhere.
+2. Tap **Top up** on the board. If dim, wake it first. The button is hidden
+   during payments and when one reserve token is already waiting.
+3. Choose **Send via Bluetooth** on the issued token page, grant Nearby
+   devices access, and compare all 16 characters. Cancel on any mismatch.
+4. Confirm on the phone. Check the amount and eight-character receipt on
+   both screens. Tap **Accept credits** on the board only if both match.
+5. Wait for **Credits saved** and the restart. Check the total balance.
+   If the connection drops, check the board before doing anything with the
+   original. A missing phone receipt does not prove that the transfer failed.
+
+The two-minute receive window pauses Wi-Fi and automatic spending. The
+board restarts after receipt, cancellation or timeout. The current mode,
+Wi-Fi, next prompt and hourly preference survive. A refill at zero becomes
+the active token. Otherwise the reserve is saved separately and promoted
+when the final paid response settles, in the same checkpoint. The displayed
+total includes both tokens. Each request tenders only the active token.
+USB loading still requires an exhausted balance.
+
+A receipt confirms local storage and format checks only. The mint determines
+spendability later. Accept only your own freshly issued tokens. OakGate
+retains its encrypted copy until you explicitly remove it. After confirming
+delivery, remove that copy to reduce accidental reuse. The receiver remembers
+the most recent refill digest but cannot detect all reused proofs.
+
+Run the additional framing checks with
+`clang++ -std=c++17 -Iinclude tests/refill.cpp -o .pio/check-refill && .pio/check-refill`.

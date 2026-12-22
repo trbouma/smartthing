@@ -140,3 +140,31 @@ class Standalone(unittest.TestCase):
             self.assertEqual(packet["mode"], "haiku")
             self.assertEqual(packet["key"], j.state["key"])
             self.assertTrue(packet["pending"])
+
+    def test_trivia_switch(self):
+        for hourly in (True, False):
+            self.port = Port()
+            self.port.lines[2] = b"TRIVIA hourly"
+            args = ["--switch", "--mode", "trivia"]
+            if hourly:
+                args.append("--hourly")
+            packet = self.exercise(args, [], [])
+            self.assertEqual(packet.get("hourly", False), hourly)
+            self.assertEqual(packet["mode"], "trivia")
+            self.assertTrue(packet["question"])
+            self.assertNotIn("token", packet)
+
+    def test_trivia_standalone(self):
+        self.port.lines.insert(3, b"TRIVIA hourly")
+        packet = self.exercise(
+            ["--fund", "--mode", "trivia", "--hourly"],
+            ["network"],
+            ["test-password", test_loader.example()],
+        )
+        self.assertTrue(packet["hourly"])
+        self.assertEqual(packet["amount"], 1)
+
+    def test_disallow_hourly_why(self):
+        with patch("sys.stderr", io.StringIO()), self.assertRaises(SystemExit):
+            self.exercise(["--switch", "--mode", "why", "--hourly"], [], [])
+        self.assertFalse(self.port.sent)
