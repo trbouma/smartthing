@@ -51,7 +51,7 @@ pending, use **Check receipt** and follow the
 before trying another purchase.
 
 Leave automatic Trivia off until you want the device to spend on its own.
-With hourly mode enabled, each idle hour can cost one credit. Keep personal
+Hourly mode spends one credit per automatic fact. Only requesting a new fact restarts the hour during a session. Keep personal
 details out of prompts and verify important answers independently.
 
 [Build instructions, modes and troubleshooting](https://github.com/trbouma/smartthing#smartthing)

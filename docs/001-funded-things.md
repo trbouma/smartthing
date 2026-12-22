@@ -73,7 +73,7 @@ control which topics the device may discuss.
   and Wi-Fi credentials. Keep the test budget small.
 - Prompts leave the device. The service operator maintains upstream access
   and may incur costs. Accountless use on the device does not guarantee anonymity.
-- Hourly Trivia is opt-in. Each idle hour can spend one credit, up to 24
+- Hourly Trivia is opt-in. Each scheduled fact costs one credit, up to 24
   automatic purchases a day. Manual purchases are additional.
 
 ## Next experiment

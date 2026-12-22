@@ -103,13 +103,20 @@ enable automatic refresh over USB with
 poetry run python tools/load.py --switch --mode trivia --hourly
 ```
 
-**Each idle hour costs one Inference Credit, up to 24 automatic purchases
+**Each automatic fact costs one Inference Credit, up to 24 automatic purchases
 per day, until the loaded balance runs out.** Manual purchases cost one
 additional credit each. Tap **Check offer**, then **Get fact** for the first
 fact now, or wait an hour. Tap **Next fact** to request another one.
 
-Every touch (including waking the display), settled result or restart starts
-a fresh hour. The schedule survives power loss. Missed hours never accumulate.
+A new **Get fact** or **Next fact** request starts a fresh hour. Waking the
+display, reading pages, checking the offer or viewing balances leaves the
+deadline unchanged. If you request a fact at 2:00 and wake the screen at
+2:55, the display wakes for the next automatic fact at 3:00. Request a
+new fact at 2:55 instead and the next one is due at 3:55.
+
+The hourly setting survives power loss. Starting a session or restarting
+the board (including after Bluetooth top-up) starts a new hour. Missed
+hours never accumulate.
 The device checks the one-credit price and change terms before each purchase.
 A failed offer check waits another hour. An unresolved payment pauses automatic
 purchases until you recover it manually.

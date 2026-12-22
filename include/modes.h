@@ -56,14 +56,17 @@ inline const char *topic(uint32_t random, const std::string &previous) {
   return previous==topics[i]?topics[(i+1)%count]:topics[i];
 }
 
-struct IdleRefresh {
+struct TriviaSchedule {
   static constexpr uint32_t interval=3600000;
   uint32_t last=0;
-  void reset(uint32_t now) { last=now; }
-  bool due(uint32_t now, bool enabled, int balance, bool idle) {
-    if (!enabled || balance<=0 || !idle || uint32_t(now-last)<interval) return false;
-    reset(now); // A failed quote also consumes this interval. Never catch up.
-    return true;
+  void start(uint32_t now) { last=now; }
+  // Both scheduled and manual requests start the next hour before network I/O.
+  // An offer check or recovery of an existing purchase is not a new fact.
+  void onRequest(uint32_t now, bool paid, bool retry) {
+    if (paid && !retry) last=now;
+  }
+  bool due(uint32_t now, bool enabled, int balance, bool ready) const {
+    return enabled && balance>0 && ready && uint32_t(now-last)>=interval;
   }
 };
 }

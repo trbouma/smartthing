@@ -58,7 +58,7 @@ At zero credits, purchases stop. Bring the phone back to add more. You can also 
 
 **Infinite Haiku** carries an image from the last poem into a new one. A snowy path might become a moonlit garden.
 
-**Random Trivia** brings up a new fact on demand. In optional hourly mode the device can buy another fact after an idle hour. Leave that mode off for manual spending only.
+**Random Trivia** brings up a new fact on demand. In optional hourly mode the display wakes for a new fact every hour. Asking for a new fact restarts the hour. Waking the screen to read it does not. Leave that mode off for manual spending only.
 
 <div class="campaign" markdown>
 <div markdown>

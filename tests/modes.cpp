@@ -2,19 +2,31 @@
 #include <cassert>
 
 int main() {
-  modes::IdleRefresh timer;
+  modes::TriviaSchedule timer;
   constexpr uint32_t hour=3600000;
+  timer.start(0);
+  // A free offer check at minute 55 does not postpone the scheduled purchase.
+  timer.onRequest(55*60000,false,false);
   assert(!timer.due(hour-1,true,2,true));
   assert(!timer.due(hour,false,2,true));
   assert(!timer.due(hour,true,0,true));
   assert(!timer.due(hour,true,2,false));
   assert(timer.due(hour,true,2,true));
-  assert(!timer.due(hour+1,true,2,true));
-  timer.reset(hour+500);
+  timer.onRequest(hour,true,false);
+  // The interval is consumed even if the automatic quote fails.
+  assert(!timer.due(hour,true,2,true));
+  assert(!timer.due(2*hour-1,true,2,true));
+  // Requesting a fact one second before the deadline moves it a full hour.
+  timer.onRequest(2*hour-1000,true,false);
   assert(!timer.due(2*hour,true,2,true));
+  timer.onRequest(2*hour+500,true,true);
+  assert(!timer.due(3*hour-1001,true,2,true));
+  assert(timer.due(3*hour-1000,true,2,true));
+  // A blocked purchase can resume later, with no burst of catch-up purchases.
   assert(timer.due(5*hour,true,1,true));
+  timer.onRequest(5*hour,true,false);
   assert(!timer.due(5*hour,true,1,true));
-  timer.reset(UINT32_MAX-99);
+  timer.start(UINT32_MAX-99);
   assert(!timer.due(hour-101,true,1,true));
   assert(timer.due(hour-100,true,1,true));
   std::string previous=modes::topic(0,"");

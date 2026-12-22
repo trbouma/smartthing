@@ -199,7 +199,7 @@ def main():
     parser.add_argument(
         "--hourly",
         action="store_true",
-        help="Standalone trivia only. Spend one credit per idle hour until empty.",
+        help="Standalone trivia only. Spend one credit per hour until empty.",
     )
     args = parser.parse_args()
     if args.hourly and (
@@ -211,7 +211,7 @@ def main():
         )
     if args.hourly:
         print(
-            "Automatic trivia costs 1 credit per idle hour until the balance reaches zero."
+            "Automatic trivia costs 1 credit per hour until the balance reaches zero."
         )
     if args.switch and not args.mode:
         parser.error("--switch requires --mode why, haiku or trivia")

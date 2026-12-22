@@ -21,13 +21,13 @@ device::Store store;
 JsonDocument session;
 bool standalone=false,storageReady=false;
 bool haiku=false, trivia=false, hourly=false, poemFits=false;
-modes::IdleRefresh refresh;
+modes::TriviaSchedule triviaSchedule;
 
 void selectMode(JsonVariantConst config) {
   haiku=config["mode"]=="haiku";
   trivia=config["mode"]=="trivia";
   hourly=trivia && config["hourly"]==true;
-  refresh.reset(millis());
+  triviaSchedule.start(millis());
 }
 
 const char *modeTitle() { return trivia?"Random Trivia":haiku?"Infinite Haiku":"Infinite Why"; }
@@ -243,7 +243,6 @@ void load(char *data) {
     return;
   }
   if (d["cmd"]=="wifi") {
-    refresh.reset(millis());
     const char *ssid=d["ssid"], *pass=d["password"];
     if (!storageReady || !standalone || !ssid || !*ssid || strlen(ssid)>32 || !pass || strlen(pass)>63) {
       Serial.println("REJECT"); return;
@@ -359,7 +358,6 @@ void pauseSession() {
 
 void showAnswer() {
   stage=Stage::Done;
-  refresh.reset(millis());
   std::string lines[3];
   poemFits=haiku && modes::verses(answer.c_str(),lines);
   bool more=!poemFits && (page+1)*126<answer.length();
@@ -442,6 +440,7 @@ void waitForReceipt() {
 void check(bool paid) {
   panel::refillLink=false;
   bool retry=stage==Stage::Retry;
+  if (trivia && hourly) triviaSchedule.onRequest(millis(),paid,retry);
   draw("Connecting","Checking Wi-Fi, clock and the one-credit Clear402 offer.");
   if (!panel::healthy()) return;
   String current;
@@ -602,7 +601,6 @@ void loop() {
     draw(modeTitle(),question.substring(0,160),"Check offer",funds());
   }
   const auto input=panel::input();
-  if (input.touched) refresh.reset(millis());
   if (showingFunds) {
     if (input.wakeOnly) { delay(20); return; }
     if (millis()-fundsTime>45000 || input.action==Action::Header || input.action==Action::Back) return hideFunds();
@@ -613,8 +611,9 @@ void loop() {
     delay(20);
     return;
   }
-  if (refresh.due(millis(),standalone && hourly && storageReady && trivia,balance,
-                  stage==Stage::Ready || stage==Stage::Done)) {
+  // A scheduled request consumes this loop iteration, including any coincident tap.
+  if (triviaSchedule.due(millis(),standalone && hourly && storageReady && trivia,balance,
+                         stage==Stage::Ready || stage==Stage::Done)) {
     check(true);
     return;
   }
