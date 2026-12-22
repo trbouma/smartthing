@@ -4,6 +4,7 @@
 #include "device_store.h"
 #include "modes.h"
 #include "nearby.h"
+#include "reserves.h"
 
 using panel::draw;
 enum class Stage { Empty, Guide, Ready, Review, Retry, Poll, Done, Blocked };
@@ -31,18 +32,30 @@ const char *modeName() { return trivia?"trivia":haiku?"haiku":"why"; }
 void showAnswer();
 void pauseSession();
 
-int reserve() { return standalone ? (session["reserveAmount"] | 0) : 0; }
+int reserve() { return standalone ? reserves::total(session) : 0; }
+bool &showingFunds=panel::backLink;
+uint32_t fundsTime=0;
+bool room() { return !balance || reserves::fits(session,1); }
+bool uniqueRefill(const char *candidate,int amount) {
+  std::set<std::string> held;
+  if (balance && !device::validToken(token,balance,&held)) return false;
+  for (auto item:reserves::list(session))
+    if (!device::validToken(item["token"],item["amount"],&held)) return false;
+  return device::validToken(candidate,amount,&held);
+}
 bool canRefill() {
-  return refill::available(standalone,stage==Stage::Ready || stage==Stage::Done,reserve());
+  return refill::available(standalone,stage==Stage::Ready || stage==Stage::Done);
 }
 
 String funds() {
   panel::refillLink=canRefill();
+  panel::breakdown="Active "+String(balance)+"  Reserve "+String(reserve());
   return String(balance+reserve())+(balance+reserve()==1?" credit left":" credits left")+(hourly && balance?" / 1 per hr":"");
 }
 
 void welcome() {
   panel::refillLink=false;
+  panel::standaloneHeader=false;
   stage=Stage::Empty;
   draw("SmartThing","Choose Why, Haiku or Trivia on your Mac. Each paid tap costs one Inference Credit.",
        "How to load",panel::touch==0x38?"V1 / Ready for USB":"V2 / Ready for USB");
@@ -75,14 +88,16 @@ bool restore() {
   const char *ssid=session["ssid"], *pass=session["password"], *t=session["token"];
   const char *q=session["question"];
   balance=session["amount"] | -1;
+  std::set<std::string> held;
   if (!ssid || !pass || !t || !plain(q,380) || balance<0 || balance>100 ||
-      (balance && (!device::validToken(t,balance) || !contract::hexKey(session["key"]))) ||
+      (balance && (!device::validToken(t,balance,&held) || !contract::hexKey(session["key"]))) ||
       (!balance && *t)) return false;
   if (!session["mode"].isUnbound() && session["mode"]!="why" && session["mode"]!="haiku" && session["mode"]!="trivia") return false;
   selectMode(session.as<JsonVariantConst>());
-  if (!session["reserveAmount"].isUnbound() &&
-      (!balance || !device::validToken(session["reserve"],session["reserveAmount"] | 0))) return false;
-  standalone=true;
+  if (!reserves::restore(session,balance,[&](const char *value,int amount) {
+    return device::validToken(value,amount,&held);
+  })) return false;
+  panel::standaloneHeader=standalone=true;
   connectWifi(ssid,pass);
   question=q;
   key=session["key"] | "";
@@ -141,9 +156,15 @@ void load(char *data) {
     return;
   }
   if (d["cmd"]=="refill_status") {
-    Serial.println(canRefill()?"REFILL ready":reserve()?"REFILL queued":"REFILL unavailable");
+    Serial.println(canRefill()?(room()?"REFILL ready":"REFILL full"):"REFILL unavailable");
     return;
   }
+  if (d["cmd"]=="balances" && storageReady && standalone) {
+    Serial.printf("ACTIVE %d RESERVE %d COUNT %u\n",balance,reserve(),unsigned(reserves::list(session).size()));
+    return;
+  }
+  if (showingFunds && d["cmd"]!="status" && d["cmd"]!="mode" && d["cmd"]!="schedule" &&
+      d["cmd"]!="modes" && d["cmd"]!="trivia") { Serial.println("REJECT"); return; }
   if (d["cmd"]=="mode") {
     Serial.print("MODE ");
     Serial.println(modeName());
@@ -247,7 +268,7 @@ void load(char *data) {
     return;
   }
   selectMode(d.as<JsonVariantConst>());
-  standalone=local;
+  panel::standaloneHeader=standalone=local;
   strlcpy(token,t,sizeof(token));
   question=q;
   balance=amount;
@@ -357,13 +378,8 @@ void settleLocal() {
   else question="Why is this so? Explain the underlying cause of: " + answer.substring(0,320);
   --balance;
   // Promote in the same durable checkpoint as the final settled response.
-  if (!balance && reserve()) {
-    balance=reserve();
-    change=session["reserve"].as<String>();
-    if (!device::validToken(change.c_str(),balance)) return rejectStorage();
-    session.remove("reserve");
-    session.remove("reserveAmount");
-  }
+  if (!balance && reserve() && !reserves::promote(session,change,balance,
+      [](const char *value,int n){ return device::validToken(value,n); })) return rejectStorage();
   memset(token,0,sizeof(token));
   strlcpy(token,change.c_str(),sizeof(token));
   key=device::randomId();
@@ -422,6 +438,7 @@ void check(bool paid) {
       ((retry || stage==Stage::Review) && current!=offer)) {
     stage=retry?Stage::Retry:Stage::Ready;
     panel::refillLink=canRefill();
+    panel::breakdown="";
     return draw("Check failed","Check Wi-Fi, time and the Clear402 offer. No payment sent on this attempt.",
                 retry?"Retry same request":"Check offer");
   }
@@ -429,6 +446,7 @@ void check(bool paid) {
   if (!paid) {
     if (!balance) {
       panel::refillLink=canRefill();
+      panel::breakdown="";
       return draw("Offer verified","Clear Brazil Inference Credits. Load up to 100 credits.","Check again","No payment sent");
     }
     stage=Stage::Review;
@@ -471,7 +489,32 @@ void closeNearby(const String &reason) {
   ESP.restart();
 }
 
+void showFunds() {
+  showingFunds=true;
+  fundsTime=millis();
+  panel::refillLink=false;
+  draw("Credits","",room()?"Receive via Bluetooth":"Back",
+       room()?"Clear Brazil":"Reserve full");
+  panel::text(24,140,2,0xffff,"Active");
+  panel::text(255,140,2,0xffff,String(balance));
+  panel::text(24,179,2,0xffff,"Reserve");
+  panel::text(255,179,2,0xffff,String(reserve()));
+  panel::screen->drawFastHLine(24,211,320,0x21e7);
+  panel::text(24,226,3,0x8759,"Total");
+  panel::text(255,226,3,0x8759,String(balance+reserve()));
+  panel::text(24,275,2,0x9d57,String(reserves::list(session).size())+" / "+
+              String(reserves::slots)+" reserve tokens");
+  panel::screen->flush();
+}
+
+void hideFunds() {
+  showingFunds=false;
+  if (stage==Stage::Done) showAnswer();
+  else draw(modeTitle(),question.substring(0,160),"Check offer",funds());
+}
+
 void beginNearby() {
+  showingFunds=false;
   panel::refillLink=false;
   draw("Bluetooth","Starting a private receive session...");
   WiFi.mode(WIFI_OFF);
@@ -494,7 +537,9 @@ void receiveNearby() {
   if (!confirmed && finished.load()) {
     if (!nearby::open()) return closeNearby("Invalid refill. No credits added.");
     String hash=fingerprint((const uint8_t*)incoming.c_str(),incoming.length(),32);
-    if (hash.length()!=64 || session["lastRefill"]==hash || incoming==token)
+    if (balance && !reserves::fits(session,incoming.length()))
+      return closeNearby("Reserve storage full. Keep this token in OakGate.");
+    if (hash.length()!=64 || session["lastRefill"]==hash || !uniqueRefill(incoming.c_str(),amount))
       return closeNearby("Already received. No credits added.");
     confirmed=true;
     reviewTime=millis();
@@ -509,9 +554,7 @@ void receiveNearby() {
   if (!canRefill()) return closeNearby("Refill no longer available.");
   session["lastRefill"]=fingerprint((const uint8_t*)incoming.c_str(),incoming.length(),32);
   if (balance) {
-    session["reserve"]=incoming;
-    session["reserveAmount"]=amount;
-    if (session["reserve"].as<String>()!=incoming || !store.save(session))
+    if (!reserves::append(session,incoming.c_str(),amount) || !store.save(session))
       return closeNearby("Storage uncertain. Check balance before retrying.");
   } else {
     balance=amount;
@@ -551,13 +594,23 @@ void loop() {
   int x=0;
   int y=panel::press(touched,x);
   if (touched) refresh.reset(millis());
+  if (showingFunds) {
+    if (panel::idle(y)) { delay(20); return; }
+    if (millis()-fundsTime>45000 || (x>=225 && y>=10 && y<=58)) return hideFunds();
+    if (y>=368 && y<=428 && millis()-fundsTime>=700) {
+      if (room() && canRefill()) return beginNearby();
+      return hideFunds();
+    }
+    delay(20);
+    return;
+  }
   if (refresh.due(millis(),standalone && hourly && storageReady && trivia,balance,
                   stage==Stage::Ready || stage==Stage::Done)) {
     check(true);
     return;
   }
   if (panel::idle(y)) { delay(20); return; }
-  if (panel::refillLink && canRefill() && x>=225 && y>=10 && y<=58) return beginNearby();
+  if (panel::refillLink && canRefill() && x>=225 && y>=10 && y<=58) return showFunds();
   if (y>=368 && y<=428) {
     switch (stage) {
       case Stage::Empty:
@@ -572,7 +625,7 @@ void loop() {
       case Stage::Done:
         if (!poemFits && (page+1)*126<answer.length()) { ++page; showAnswer(); }
         else if (!balance) {
-          if (canRefill()) return beginNearby();
+          if (canRefill()) return showFunds();
           answer=""; welcome();
         }
         else if (millis()-reviewTime>=1000) check(true);

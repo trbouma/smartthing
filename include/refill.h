@@ -21,5 +21,5 @@ struct Frame {
     bytes+=part;
   }
 };
-inline bool available(bool local,bool idle,int queued) { return local && idle && !queued; }
+inline bool available(bool local,bool idle) { return local && idle; }
 }

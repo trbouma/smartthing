@@ -8,7 +8,7 @@
 #include "credit.h"
 
 namespace device {
-inline bool validToken(const char *t,int amount) {
+inline bool validToken(const char *t,int amount,std::set<std::string> *held=nullptr) {
   if (!t || strncmp(t,"cashuB",6) || strlen(t)>8192 || amount<1 || amount>100) return false;
   String encoded(t+6);
   encoded.replace('-','+');
@@ -19,7 +19,7 @@ inline bool validToken(const char *t,int amount) {
   if (mbedtls_base64_decode(buf.data(),buf.size(),&n,
       (const uint8_t*)encoded.c_str(),encoded.length()) || !n) return false;
   credit::Reader reader{buf.data(),buf.data()+n};
-  return reader.validate(amount);
+  return reader.validate(amount,held);
 }
 
 inline String randomId() {
@@ -83,7 +83,7 @@ class Store {
     }
     String plain;
     return exists==ESP_OK && read(plain) && !deserializeJson(session,plain) &&
-           session["version"]==1 && !session.overflowed();
+           (session["version"]==1 || session["version"]==2) && !session.overflowed();
   }
   bool save(const JsonDocument &session) {
     if (session.overflowed()) return false;

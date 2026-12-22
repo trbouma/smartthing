@@ -10,7 +10,8 @@ Arduino_Canvas *screen = nullptr;
 Arduino_CO5300 *display = nullptr;
 uint32_t lastActive=0;
 bool dimmed=false;
-bool refillLink=false;
+bool refillLink=false, standaloneHeader=false, backLink=false;
+String breakdown;
 uint8_t touch = 0;
 
 // Both revisions share the QSPI address window and brightness commands.
@@ -134,9 +135,9 @@ void draw(const String& title, const String& message, const String& action="",
   screen->fillRoundRect(20,22,24,24,7,mint);
   screen->fillCircle(32,34,5,ink);
   text(56,27,2,mint,"SMARTTHING");
-  if (refillLink) {
-    screen->fillRoundRect(225,10,126,48,14,mint);
-    text(252,27,2,ink,"Top up");
+  if (standaloneHeader) {
+    screen->fillRoundRect(225,10,126,48,14,(refillLink || backLink)?mint:dim);
+    text(backLink?264:252,27,2,ink,backLink?"Back":"Top up");
   } else text(246,27,2,dim,"Clear402");
   screen->drawFastHLine(20,63,328,0x21e7);
   text(20,84,3,0xffff,title);
@@ -169,7 +170,11 @@ void draw(const String& title, const String& message, const String& action="",
     while (start<length && message[start]==' ') ++start;
     y+=22;
   }
-  if (result) {
+  if (standaloneHeader && refillLink && breakdown.length()) {
+    screen->fillRoundRect(16,309,336,51,12,0x1125);
+    text((width-12*int(note.length()))/2,315,2,mint,note);
+    text((width-12*int(breakdown.length()))/2,337,2,0xffff,breakdown);
+  } else if (result) {
     screen->fillRoundRect(16,311,336,44,12,0x1125);
     text((width-12*int(note.length()))/2,325,2,mint,note);
   } else text(20,329,2,dim,note);

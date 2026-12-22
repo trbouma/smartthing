@@ -2,8 +2,8 @@
 #include <cassert>
 int main() {
   using namespace refill;
-  assert(available(true,true,0));
-  assert(!available(true,false,0) && !available(false,true,0) && !available(true,true,1));
+  assert(available(true,true));
+  assert(!available(true,false) && !available(false,true));
   Frame a;
   a.append(std::string("\x01\x01",2));
   for (int i=0;i<12;i++) a.append(std::string(20,'x'));

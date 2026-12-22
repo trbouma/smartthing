@@ -17,6 +17,10 @@ int main() {
     };
     if (expected>0) {
       assert(valid(data.size(),expected));
+      std::set<std::string> held;
+      credit::Reader first{data.data(),data.data()+data.size()},second=first;
+      assert(first.validate(expected,&held));
+      assert(!second.validate(expected,&held));
       assert(!valid(data.size(),expected+1));
       for (size_t n=0;n<data.size();n++) assert(!valid(n,expected));
     } else assert(!valid(data.size(),-expected));

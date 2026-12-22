@@ -49,11 +49,10 @@ struct Reader {
     total+=a;
     return total<=100;
   }
-  bool group(unsigned &total) {
+  bool group(unsigned &total,std::set<std::string> &secrets) {
     unsigned n,len;
     if (!size(4,len) || len!=1 || !fields(n) || n!=2) return false;
     bool id=false;
-    std::set<std::string> secrets;
     while (n--) {
       std::string k,v;
       if (!field(3,k)) return false;
@@ -70,7 +69,8 @@ struct Reader {
     }
     return id && total>0;
   }
-  bool validate(unsigned expected) {
+  bool validate(unsigned expected, std::set<std::string> *held=nullptr) {
+    std::set<std::string> local;
     unsigned n,total=0;
     std::string k,mint,unit,memo;
     std::set<std::string> keys;
@@ -80,7 +80,7 @@ struct Reader {
       if (k=="m") { if (!field(3,mint)) return false; }
       else if (k=="u") { if (!field(3,unit)) return false; }
       else if (k=="d") { if (!field(3,memo)) return false; }
-      else if (k=="t") { if (!group(total)) return false; }
+      else if (k=="t") { if (!group(total,held?*held:local)) return false; }
       else return false;
     }
     return p==end && mint=="https://brazil-mint.safebox.dev" &&

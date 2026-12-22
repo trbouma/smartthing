@@ -242,6 +242,7 @@ The last two commands check the current offer using only public data.
 ```sh
 poetry run python -m unittest discover -s tests
 clang++ -std=c++17 -Iinclude tests/modes.cpp -o .pio/check-modes && .pio/check-modes
+clang++ -std=c++17 -Iinclude -I.pio/libdeps/smartthing/ArduinoJson/src tests/reserves.cpp -o .pio/check-reserves && .pio/check-reserves
 clang++ -std=c++17 -Iinclude tests/credit.cpp -o .pio/check-credit
 PYTHONPATH=. poetry run python tests/credit_cases.py | .pio/check-credit
 clang++ -std=c++17 -Iinclude -I.pio/libdeps/smartthing/ArduinoJson/src tests/contract.cpp -o .pio/check-contract
@@ -260,8 +261,10 @@ This works with Why, Haiku and Trivia. Keep the phone and board in sight.
 1. In OakGate use **Send payment → Issue token** with Inference Credits.
    Issuance withdraws the credits even if delivery is cancelled. Keep the
    issued token page open. Do not copy or spend the same token elsewhere.
-2. Tap **Top up** on the board. If dim, wake it first. The button is hidden
-   during payments and when one reserve token is already waiting.
+2. Wake the board and tap **Top up** to inspect active credits, reserve
+   credits, the combined total and the number of queued tokens. Tap
+   **Receive via Bluetooth**. During a payment or recovery the header
+   control is dimmed. Finish the payment first.
 3. Choose **Send via Bluetooth** on the issued token page, grant Nearby
    devices access, and compare all 16 characters. Cancel on any mismatch.
 4. Confirm on the phone. Check the amount and eight-character receipt on
@@ -273,16 +276,26 @@ This works with Why, Haiku and Trivia. Keep the phone and board in sight.
 The two-minute receive window pauses Wi-Fi and automatic spending. The
 board restarts after receipt, cancellation or timeout. The current mode,
 Wi-Fi, next prompt and hourly preference survive. A refill at zero becomes
-the active token. Otherwise the reserve is saved separately and promoted
-when the final paid response settles, in the same checkpoint. The displayed
-total includes both tokens. Each request tenders only the active token.
+the active token. Otherwise each refill joins the back of the queue.
+The oldest reserve becomes active when the final credit settles, in the same
+encrypted checkpoint. The displayed total includes every stored token.
+Each request tenders only the active token.
+
+Up to eight reserve tokens can wait, subject to a combined 8,192 encoded
+bytes. Larger tokens can fill storage sooner. When full, **Top up** still
+shows balances. If a token will not fit, keep it in OakGate until room is
+available. Existing single reserves load automatically. The next save with a
+queue uses journal version 2, which older firmware cannot open. Do not
+downgrade or erase a funded board. The partition layout is unchanged.
+
 USB loading still requires an exhausted balance.
 
 A receipt confirms local storage and format checks only. The mint determines
 spendability later. Accept only your own freshly issued tokens. OakGate
 retains its encrypted copy until you explicitly remove it. After confirming
 delivery, remove that copy to reduce accidental reuse. The receiver remembers
-the most recent refill digest but cannot detect all reused proofs.
+the most recent refill digest and checks for proofs already held in the
+active token or queue. It cannot detect all previously spent proofs.
 
 Run the additional framing checks with
 `clang++ -std=c++17 -Iinclude tests/refill.cpp -o .pio/check-refill && .pio/check-refill`.
