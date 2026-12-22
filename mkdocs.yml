@@ -1,5 +1,5 @@
 site_name: SmartThing
-site_description: A pocket device that pays for AI answers with prepaid credits and receives top-ups from a nearby phone.
+site_description: Give a thing an allowance. Let it buy intelligence. SmartThing pays for each answer and keeps the change.
 site_url: https://smartthing.safebox.dev/
 repo_url: https://github.com/trbouma/smartthing
 repo_name: trbouma/smartthing
@@ -28,4 +28,5 @@ nav:
   - Home: index.md
   - "001 · Funded Things": milestone-001.md
   - Try SmartThing: try.md
+  - One credit left: allowance.md
   - Mainstay family: https://mainstay.safebox.dev/product-family/#smartthing

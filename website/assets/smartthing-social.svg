@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-labelledby="title">
-  <title id="title">SmartThing — Give a device a budget, and it can buy intelligence.</title>
+  <title id="title">SmartThing — Give a thing an allowance. Let it buy intelligence.</title>
   <rect width="1200" height="630" fill="#061629"/>
   <circle cx="942" cy="315" r="376" fill="#0a203e"/>
   <circle cx="942" cy="315" r="274" fill="#102e5c"/>
@@ -9,8 +9,8 @@
     <text x="76" y="283" font-size="106" font-weight="700" letter-spacing="-5" fill="#fff">SmartThing</text>
     <rect x="82" y="325" width="88" height="9" rx="4.5" fill="#ffbd42"/>
     <g fill="#fff" font-size="45" letter-spacing="-1">
-      <text x="80" y="417">Give a device a budget,</text>
-      <text x="80" y="476">and it can buy intelligence.</text>
+      <text x="80" y="417">Give a thing an allowance.</text>
+      <text x="80" y="476">Let it buy intelligence.</text>
     </g>
   </g>
 </svg>

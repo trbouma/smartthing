@@ -7,8 +7,8 @@
     {% set title = page.title if config.site_name in page.title else page.title ~ " · " ~ config.site_name %}
   {% endif %}
   {% set description = page.meta.description if page and page.meta and page.meta.description else config.site_description %}
-  {% set image = config.site_url ~ "assets/smartthing-social.png" %}
-  {% set alt = "SmartThing — Give a device a budget, and it can buy intelligence." %}
+  {% set image = config.site_url ~ "assets/smartthing-social.png?v=allowance" %}
+  {% set alt = "SmartThing — Give a thing an allowance. Let it buy intelligence." %}
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="{{ config.site_name | e }}">
   <meta property="og:title" content="{{ title | e }}">

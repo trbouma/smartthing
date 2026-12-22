@@ -8,7 +8,7 @@ hide:
 <div class="intro">
 <div>
 <p class="eyebrow">SmartThing &nbsp; / &nbsp; Mainstay</p>
-<h1>Give a device a budget, and it can buy intelligence.</h1>
+<h1>Give a thing an allowance.<br>Let it buy intelligence.</h1>
 <p>Ask a question. Read the answer. Press <strong>Why?</strong> to go one step deeper. SmartThing pays one credit for each new answer and keeps the change for the next one.</p>
 <a class="md-button md-button--primary" href="milestone-001/">Explore Funded Things</a>
 <a class="md-button" href="try/">Try the prototype</a>
@@ -60,8 +60,19 @@ At zero credits, purchases stop. Bring the phone back to add more. You can also 
 
 **Random Trivia** brings up a new fact on demand. In optional hourly mode the device can buy another fact after an idle hour. Leave that mode off for manual spending only.
 
+<div class="campaign" markdown>
+<div markdown>
+
 ## What we proved
 
 A working ESP32-S3 prototype bought AI responses with its own prepaid credits and received a local top-up from a phone. The person using it needed no AI provider login, subscription or API key. Wi-Fi is still required for answers.
 
 [Read milestone 001](milestone-001.md) · [Explore the source code](https://github.com/trbouma/smartthing) · [Meet the Mainstay family](https://mainstay.safebox.dev/product-family/#smartthing)
+
+[View the full-page ad](allowance.md)
+
+</div>
+<a href="allowance/" aria-label="View the SmartThing allowance ad">
+  <img src="assets/smartthing-allowance.png" width="1086" height="1448" loading="lazy" alt="SmartThing with one credit left beside a penny">
+</a>
+</div>

@@ -58,3 +58,24 @@
 @media (max-width: 46em) {
   .md-typeset .intro, .steps { grid-template-columns: 1fr; gap: 1rem; padding: 0; }
 }
+.md-typeset .campaign {
+  display: grid;
+  grid-template-columns: 1fr minmax(10rem, 25%);
+  align-items: center;
+  gap: 2rem;
+  margin: 2rem 0;
+  padding: clamp(1rem, 4vw, 2.5rem);
+  background: #edf3ff;
+  border-radius: 1rem;
+}
+.md-typeset .campaign h2 { margin-top: 0; }
+.campaign img, .print-ad img {
+  display: block;
+  width: 100%;
+  height: auto;
+  box-shadow: 0 .4rem 1.4rem #102e5c26;
+}
+.md-typeset .print-ad { display: block; max-width: 36rem; margin: 1rem auto 2rem; }
+@media (max-width: 40em) {
+  .md-typeset .campaign { grid-template-columns: 1fr; gap: .75rem; }
+}

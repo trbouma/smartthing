@@ -4,7 +4,8 @@
 
 # SmartThing
 
-**Give a device a budget, and it can buy intelligence.**
+**Give a thing an allowance.**<br>
+**Let it buy intelligence.**
 
 SmartThing is part of the [Mainstay family](https://mainstay.safebox.dev/product-family/).
 You can top it up from OakGate over Bluetooth. It pays [Clear402](https://trbouma.github.io/clear402/)
