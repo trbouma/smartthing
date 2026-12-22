@@ -47,7 +47,8 @@ bool restore(JsonDocument &doc,int active,Validate valid) {
         !append(doc,doc["reserve"].as<const char*>(),doc["reserveAmount"].as<int>())) return false;
     doc.remove("reserve");
     doc.remove("reserveAmount");
-  } else if (queued && (doc["version"].as<int>()!=2 || !doc["reserves"].is<JsonArray>())) return false;
+  } else if (queued && ((doc["version"].as<int>()!=2 && doc["version"].as<int>()!=3) ||
+                        !doc["reserves"].is<JsonArray>())) return false;
   if (list(doc).size()>slots || used(doc)>bytes || (!active && list(doc).size())) return false;
   for (JsonVariantConst item:list(doc)) {
     auto t=item["token"].as<const char*>();

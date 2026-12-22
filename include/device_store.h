@@ -83,7 +83,7 @@ class Store {
     }
     String plain;
     return exists==ESP_OK && read(plain) && !deserializeJson(session,plain) &&
-           (session["version"]==1 || session["version"]==2) && !session.overflowed();
+           (session["version"]==1 || session["version"]==2 || session["version"]==3) && !session.overflowed();
   }
   bool save(const JsonDocument &session) {
     if (session.overflowed()) return false;

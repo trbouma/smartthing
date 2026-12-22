@@ -1,11 +1,11 @@
 # SmartThing · Infinite Why, Infinite Haiku and Random Trivia
 
-Ask a question on a Waveshare ESP32-S3-Touch-AMOLED-1.8, then tap **Why?**
+Ask a question, then select **Why?**
 to explore the cause behind each answer. Or give **Infinite Haiku** an opening
-image and tap **Next haiku** to carry one image from the previous poem into
+image and select **Next haiku** to carry one image from the previous poem into
 a new scene. Each result shows the remaining credits, including zero.
 
-Each paid tap buys one Clear402
+Each purchase buys one Clear402
 chat completion with one Clear Brazil Inference Credit. A 100-credit token
 can fund up to 100 settled answers at this price. Only standalone Random Trivia with the explicit `--hourly` option can spend automatically.
 
@@ -13,6 +13,30 @@ The ESP32 connects directly to Clear402 over Wi-Fi. After a one-time USB
 setup, standalone mode keeps the latest Cashu token and conversation state
 on the board. The original USB mode keeps an encrypted journal on the Mac.
 Neither mode needs a provider API key on the board.
+
+## Choose a display
+
+| Device | PlatformIO target | Controls | Status |
+| --- | --- | --- | --- |
+| Waveshare ESP32-S3-Touch-AMOLED-1.8 V1 or V2 | `smartthing` (default) | 368 × 448 touchscreen | Existing target |
+| Elecrow CrowPanel ESP32-S3 E-Paper 5.79″ N8R8 | `crowpanel` | 792 × 272 landscape, keys and wheel | Experimental, hardware verification pending |
+| Same CrowPanel, hardware check only | `crowpanel-check` | Sample poem and key names | No Wi-Fi, Bluetooth, journal or payments |
+
+Both application targets use the same modes, loader, Clear402 client, token
+consolidation and recovery logic. Choose the board at build time. The loader
+recognizes the running application over USB. It cannot select firmware for you.
+See [Build and install](#build-and-install) before connecting a new board.
+
+On CrowPanel, press **OK** (wheel click) for the action shown at bottom right.
+Where the instructions say to tap **Top up**, press **MENU**. **EXIT** returns
+from the guide, credit summary or offer review and cancels a pending Bluetooth
+transfer. Turn the wheel to page through a long answer. Turning past the last
+page never buys an answer. Release the controls after each refresh before
+pressing again. The hourly Trivia option still spends automatically when enabled.
+
+E-paper can retain the last visible page without power. Treat on-screen balances
+and pairing codes as stale after shutdown. Restart before interacting. Display
+power-off between updates does not put the ESP32 into deep sleep.
 
 ## Set up Poetry
 
@@ -120,8 +144,8 @@ answer. Tap **Check offer**, then **Answer**. Tap **Why?** for each paid
 follow-up. After 45 idle seconds the display dims. The first touch wakes it
 without spending. No tap is required to reconnect, and startup never pays.
 
-Before sending payment the board commits the exact request, quote, token and
-retry key in one NVS record. **Resume purchase** repeats that purchase after
+Before sending payment the board commits the exact request, quote, tokens,
+selection and retry key in one NVS record. **Resume purchase** repeats that purchase after
 an interruption. **Check receipt** polls a pending ticket. Before enabling
 another paid tap it checks change and saves the new balance, answer and next
 question. An invalid record blocks spending. Avoid erasing or repartitioning
@@ -215,8 +239,18 @@ out of prompts. Tethered sessions use RAM on the board.
 After the Poetry setup, compile the firmware without writing to the board.
 
 ```sh
-poetry run pio run
+poetry run pio run                        # Waveshare only
+poetry run pio run -e crowpanel-check     # CrowPanel display and key test
+poetry run pio run -e crowpanel           # CrowPanel application
 ```
+
+**Use the matching firmware and flash layout.** Disconnect the other board
+before uploading. Use `poetry run pio device list` to identify the port.
+If both boards are connected for normal use, pass `--port` to `tools/load.py`.
+Never clone a funded device or load its token onto a second device.
+
+### Waveshare
+
 
 Before replacing firmware, verify the correct USB port and preserve a
 private full flash backup. This 16 MB flash / 8 MB octal PSRAM target
@@ -224,7 +258,7 @@ uses a custom partition table. The journal occupies 256 KiB at 0xc90000. Upload 
 table and application. Keep the flash backup outside the repository.
 
 ```sh
-poetry run pio run -t upload --upload-port /dev/cu.usbmodem101
+poetry run pio run -e smartthing -t upload --upload-port /dev/cu.usbmodem101
 ```
 
 See [Waveshare board documentation](https://docs.waveshare.com/ESP32-S3-Touch-AMOLED-1.8)
@@ -234,13 +268,39 @@ identifies V1 by FT3168 at 0x38 and V2 by CST820 at 0x15, then selects
 SH8601 or CO5300 initialization. Unknown hardware disables loading.
 The trust anchor is ISRG Root X1. Recheck the chain if TLS fails.
 
+### CrowPanel first boot
+
+1. Verify the [Elecrow 5.79″ model](https://media-cdn.elecrow.com/wiki/CrowPanel_ESP32_E-paper_5.79-inch_HMI_Display.html),
+   8 MB flash and 8 MB octal PSRAM. Back up the factory flash privately before
+   uploading anything. Both CrowPanel builds use `partitions-crowpanel.csv`
+   with a 256 KiB session partition at `0x7b0000`. Uploading replaces the
+   bootloader, partition table and app even for the hardware check.
+2. With only this board attached, set `PORT` to its actual port. Run
+   `poetry run pio run -e crowpanel-check -t upload --upload-port "$PORT"`.
+   Check orientation, both screen halves, the center seam and all three lines
+   of the poem. Verify OK, MENU, both wheel directions and EXIT. Hold OK to
+   check for repeats. Check repeated partial refreshes and the periodic full
+   refresh. The diagnostic deliberately does not accept loader commands.
+3. Once the screen and keys work, run
+   `poetry run pio run -e crowpanel -t upload --upload-port "$PORT"`.
+   Confirm the welcome screen, then try
+   `poetry run python tools/load.py --port "$PORT" --standalone` on the empty
+   device. Press OK for **Check offer**. Confirm the unpaid result and restart
+   before considering a small test budget. Leave hourly spending off.
+
+The driver uses [Elecrow’s SPI wiring](https://github.com/Elecrow-RD/CrowPanel-ESP32-5.79-E-paper-HMI-Display-with-272-792/blob/master/example/arduino/Examples/5.79_GPIO/spi.h)
+and [key assignments](https://github.com/Elecrow-RD/CrowPanel-ESP32-5.79-E-paper-HMI-Display-with-272-792/blob/master/example/arduino/Examples/5.79_key/5.79_key.ino).
+A BUSY signal cannot verify the image or the key labels. Confirm those visually
+before loading credits. The 8 MB runtime check cannot prevent a wrong upload.
+
 ## Tests without funds
 
 After building, run the helper tests and compile the host contract tests.
-The last two commands check the current offer using only public data.
+The offer check uses only public data. The consolidation test uses synthetic tokens.
 
 ```sh
 poetry run python -m unittest discover -s tests
+clang++ -std=c++17 -Iinclude tests/controls.cpp -o .pio/check-controls && .pio/check-controls
 clang++ -std=c++17 -Iinclude tests/modes.cpp -o .pio/check-modes && .pio/check-modes
 clang++ -std=c++17 -Iinclude -I.pio/libdeps/smartthing/ArduinoJson/src tests/reserves.cpp -o .pio/check-reserves && .pio/check-reserves
 clang++ -std=c++17 -Iinclude tests/credit.cpp -o .pio/check-credit
@@ -248,6 +308,7 @@ PYTHONPATH=. poetry run python tests/credit_cases.py | .pio/check-credit
 clang++ -std=c++17 -Iinclude -I.pio/libdeps/smartthing/ArduinoJson/src tests/contract.cpp -o .pio/check-contract
 curl -fsS 'https://compute.safebox.dev/api/terms?route=inference-mistral' > .pio/terms.json
 .pio/check-contract .pio/terms.json
+clang++ -std=c++17 -Iinclude -I.pio/libdeps/smartthing/ArduinoJson/src tests/tender.cpp -o .pio/check-tender && .pio/check-tender .pio/terms.json
 ```
 
 See [Clear402 chat payments](https://trbouma.github.io/clear402/api-reference/chat-completions/).
@@ -277,16 +338,39 @@ The two-minute receive window pauses Wi-Fi and automatic spending. The
 board restarts after receipt, cancellation or timeout. The current mode,
 Wi-Fi, next prompt and hourly preference survive. A refill at zero becomes
 the active token. Otherwise each refill joins the back of the queue.
-The oldest reserve becomes active when the final credit settles, in the same
-encrypted checkpoint. The displayed total includes every stored token.
-Each request tenders only the active token.
+If the active token is spent alone and runs out, the oldest reserve becomes
+active in the same encrypted checkpoint. The total includes every stored token.
+
+### Consolidation during a purchase
+
+When Clear402 advertises multi-token change, the board sends the active
+token first and adds reserves in queue order. Each token must fit the
+remaining value and header limits. Oversized reserves stay in place and
+later smaller ones may still fit. For example, 45 active credits and a
+32-credit reserve buy a one-credit answer and become **one active token
+worth 76 credits**. A top-up or restart alone never buys an answer.
+
+The maximum is nine tokens, 100 credits and 8,192 header bytes, including
+commas. Lower advertised limits take precedence. If batching is unavailable
+or no reserve fits, the active token pays alone. Tethered USB sessions
+keep using the Mac journal and one token. A one-credit payment without
+reserves still supports receipt polling.
+
+The encrypted record pins the selected reserve positions before transmission.
+A pending batch uses journal version 3 so older firmware cannot replay only
+part of it. Retries rebuild the same ordered header and require the original
+quote. If the offer can no longer accept that selection, payment pauses.
+Never retry a subset manually. After settlement, SmartThing validates the
+single change token against the combined amount, asset and held proofs.
+One checkpoint replaces the active token, removes only submitted reserves
+and returns the record to version 2. A failed save leaves the stored
+purchase available for recovery.
 
 Up to eight reserve tokens can wait, subject to a combined 8,192 encoded
 bytes. Larger tokens can fill storage sooner. When full, **Top up** still
 shows balances. If a token will not fit, keep it in OakGate until room is
-available. Existing single reserves load automatically. The next save with a
-queue uses journal version 2, which older firmware cannot open. Do not
-downgrade or erase a funded board. The partition layout is unchanged.
+available. Existing single reserves load automatically. Idle queues use
+journal version 2. Do not downgrade or erase a funded board. The partition layout is unchanged.
 
 USB loading still requires an exhausted balance.
 

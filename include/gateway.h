@@ -4,7 +4,7 @@
 #include <HTTPClient.h>
 #include <time.h>
 #include "trust.h"
-#include "contract.h"
+#include "tender.h"
 
 namespace gateway {
 constexpr char base[] = "https://compute.safebox.dev";
@@ -53,12 +53,13 @@ int request(const char *path, const String& body, JsonDocument& out,
   return status;
 }
 
-bool quote(const String& body, bool &early, int amount, String &offer) {
+bool quote(const String& body, bool &early, int amount, String &offer,
+           const JsonDocument &session,const char *active,int required,tender::Plan &plan) {
   JsonDocument t;
   if (request(terms,"",t)!=200 || !contract::matches(t.as<JsonVariantConst>())) return false;
   early=t["early_reply"].as<bool>();
-  if (amount>1) {
-    if (!contract::changeOffer(t.as<JsonVariantConst>(),amount)) return false;
+  if (!tender::choose(t.as<JsonVariantConst>(),session,active,amount,required,plan)) return false;
+  if (plan.amount>1) {
     offer=t["change"]["quote"].as<String>();
     if (offer.length()!=64) return false;
   }

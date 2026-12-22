@@ -1,0 +1,128 @@
+#pragma once
+#include <SPI.h>
+#include <GxEPD2_BW.h>
+
+namespace panel {
+// Elecrow CrowPanel 5.79" N8R8, two SSD1683 controllers.
+constexpr int power=7, clk=12, mosi=11, cs=45, dc=46, rst=47, busy=48;
+constexpr int keys[]={5,2,1,6,4}; // OK, MENU, EXIT, previous, next (controls.h)
+using Driver=GxEPD2_579_GDEY0579T93;
+static_assert(Driver::WIDTH==792 && Driver::HEIGHT==272,"Unexpected panel geometry");
+GxEPD2_BW<Driver,Driver::HEIGHT> epd(Driver(cs,dc,rst,busy));
+Buttons buttons;
+bool sawBusy=false, fault=false;
+bool healthy() { return !fault; }
+void onBusy(const void*) {
+  sawBusy=true;
+  delay(1);
+}
+
+const char *displayId() { return "DISPLAY CROWPANEL"; }
+const char *readyNote() { return "CrowPanel / Ready for USB"; }
+
+bool begin() {
+  if (ESP.getFlashChipSize()!=8*1024*1024) return false;
+  for (int key:keys) pinMode(key,INPUT_PULLUP);
+  pinMode(power,OUTPUT);
+  digitalWrite(power,HIGH);
+  delay(100);
+  SPI.begin(clk,-1,mosi,cs);
+  epd.init(0,true,10,false);
+  epd.epd2.setBusyCallback(onBusy);
+  epd.setRotation(0);
+  epd.setTextWrap(false);
+  return true;
+}
+
+Input input() {
+  if (fault) return {Action::None,false,false};
+  unsigned mask=0;
+  for (unsigned i=0;i<5;++i) if (!digitalRead(keys[i])) mask|=1u<<i;
+  return {buttons.sample(millis(),mask),mask!=0,false};
+}
+
+void label(int x,int y,int scale,const String& value,uint16_t color=GxEPD_BLACK) {
+  epd.setTextSize(scale);
+  epd.setTextColor(color);
+  epd.setCursor(x,y);
+  epd.print(value);
+}
+
+void center(int y,const String& s,int scale) {
+  label((792-6*scale*int(s.length()))/2,y,scale,s);
+}
+
+void frame(const String& title,const String& action,const String& note,bool pay=false) {
+  epd.fillScreen(GxEPD_WHITE);
+  label(18,15,2,"SMARTTHING");
+  label(162,11,3,title);
+  if (backLink) label(610,15,2,"EXIT  Back");
+  else if (standaloneHeader && refillLink) label(610,15,2,"MENU  Top up");
+  epd.drawFastHLine(18,43,756,GxEPD_BLACK);
+  epd.drawFastHLine(18,204,756,GxEPD_BLACK);
+  bool details=standaloneHeader && refillLink && breakdown.length();
+  label(18,details?216:230,2,note);
+  if (details) label(18,243,2,breakdown);
+  if (action.length()) {
+    if (pay) epd.fillRect(410,214,364,48,GxEPD_BLACK);
+    else epd.drawRect(410,214,364,48,GxEPD_BLACK);
+    label(422,230,2,"OK  "+action,pay?GxEPD_WHITE:GxEPD_BLACK);
+  }
+}
+
+void present() {
+  // A periodic full refresh clears accumulated ghosting. Never refresh on idle.
+  static unsigned count=0;
+  if (fault) return;
+  sawBusy=false;
+  epd.display(count++%10!=0);
+  epd.powerOff();
+  // Never trust stale controls if the controller did not respond or timed out.
+  fault=!sawBusy || digitalRead(busy)==HIGH;
+  buttons=Buttons{};
+}
+
+void draw(const String& title,const String& message,const String& action="",
+          const String& note="",bool pay=false,const std::string *poem=nullptr,bool=false) {
+  frame(title,action,note,pay);
+  if (poem) {
+    for (int i=0;i<3;++i) center(65+48*i,poem[i].c_str(),poem[i].size()>41?2:3);
+  } else {
+    int start=0,length=message.length();
+    for (int y=56;start<length && y<=176;y+=30) {
+      int end=min(length,start+42);
+      if (end<length && message[end]!=' ') {
+        int space=message.lastIndexOf(' ',end);
+        if (space>=start+32) end=space;
+      }
+      label(18,y,3,message.substring(start,end));
+      start=end;
+      while (start<length && message[start]==' ') ++start;
+    }
+  }
+  present();
+}
+
+void drawFunds(int balance,int reserve,size_t count,size_t slots,bool room) {
+  frame("Credits",room?"Receive via Bluetooth":"Back",room?"Clear Brazil":"Reserve full");
+  label(18,70,3,"Active   "+String(balance));
+  label(18,115,3,"Reserve  "+String(reserve));
+  label(18,166,2,String(count)+" / "+String(slots)+" reserve tokens");
+  label(445,94,4,"Total "+String(balance+reserve));
+  present();
+}
+
+void drawPairing(const String& code) {
+  frame("Top up","Cancel","Expires in 2 minutes");
+  center(72,"Match all 16 characters with OakGate",3);
+  center(129,code,4);
+  present();
+}
+
+void drawReceipt(int amount,const String& code) {
+  frame("Check receipt","Accept credits","EXIT  Cancel");
+  center(70,String(amount)+" credits. Match phone receipt",3);
+  center(129,code,4);
+  present();
+}
+}

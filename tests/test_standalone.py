@@ -66,6 +66,19 @@ class Standalone(unittest.TestCase):
         self.assertEqual(packet["amount"], 100)
         self.assertEqual(len(packet["key"]), 64)
 
+    def test_supported_displays_share_the_loader(self):
+        for display in (b"DISPLAY V2", b"DISPLAY CROWPANEL"):
+            with self.subTest(display=display):
+                self.port = Port()
+                self.port.lines[1] = display
+                self.test_usb_load_then_disconnect()
+
+    def test_unknown_display_stops_before_loading(self):
+        self.port.lines[1] = b"DISPLAY UNKNOWN"
+        with self.assertRaisesRegex(SystemExit, "display"):
+            self.exercise(["--fund"], [], [])
+        self.assertEqual(self.port.sent, [{"cmd": "hello"}])
+
     def test_busy_does_not_take_a_token(self):
         self.port.lines[2] = b"BUSY " + b"a" * 64
         with self.assertRaises(SystemExit):

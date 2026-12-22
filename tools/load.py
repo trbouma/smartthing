@@ -103,7 +103,7 @@ def send(port, message):
 
 def supervise(port, journal):
     print(
-        "Leave this terminal open. Each paid tap costs one credit. Ctrl-C pauses the session."
+        "Leave this terminal open. Each purchase costs one credit. Ctrl-C pauses the session."
     )
     buf = bytearray()
     while journal.state["amount"]:
@@ -230,8 +230,8 @@ def main():
     ):
         time.sleep(1)
         exchange(port, {"cmd": "hello"}, b"SMARTTHING/3")
-        if port.readline().strip() not in (b"DISPLAY V1", b"DISPLAY V2"):
-            raise SystemExit("Check the touchscreen and restart the board.")
+        if port.readline().strip() not in (b"DISPLAY V1", b"DISPLAY V2", b"DISPLAY CROWPANEL"):
+            raise SystemExit("Check the display and restart the board.")
         if args.switch:
             if selected == "trivia":
                 exchange(port, {"cmd": "trivia"}, b"TRIVIA hourly")
@@ -249,7 +249,7 @@ def main():
                 if selected == "trivia"
                 else f"Infinite {selected.title()}"
             )
-            print(f"{title} saved. Tap Check offer on SmartThing.")
+            print(f"{title} saved. Select Check offer on SmartThing.")
             return
         if args.forget:
             exchange(port, {"cmd": "forget"}, b"LOADED")
@@ -361,7 +361,7 @@ def main():
         elif journal:
             supervise(port, journal)
         else:
-            print("Loaded in RAM. Tap Check offer for an unpaid test.")
+            print("Loaded in RAM. Select Check offer for an unpaid test.")
 
 
 if __name__ == "__main__":
