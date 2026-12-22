@@ -17,7 +17,7 @@ MAGIC = b"STWHY1"
 
 
 class Journal:
-    def __init__(self, path, password, resume):
+    def __init__(self, path, password, resume, device_slot=None):
         self.path = Path(path).expanduser()
         self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         self.lock = self.path.with_name(self.path.name + ".lock").open("a")
@@ -39,6 +39,12 @@ class Journal:
             self.cipher = Fernet(base64.urlsafe_b64encode(key))
             self.prefix = MAGIC + salt
             self.state = json.loads(self.cipher.decrypt(raw[22:])) if raw else {}
+            if self.state.get("device_slot") and (
+                not resume or self.state["device_slot"] != device_slot
+            ):
+                raise SystemExit(
+                    "This journal was handed to a board. Use the board's saved balance."
+                )
             if raw and not resume and self.state.get("amount") != 0:
                 raise SystemExit(
                     "Unspent budget exists. Use --resume or another --journal path."
@@ -80,7 +86,18 @@ class Journal:
             }
         )
 
+    def handoff(self, slot):
+        # Claim the Mac copy before sending. Only an unacknowledged load on
+        # the same unused board slot can be repeated after an interruption.
+        if not re.fullmatch("[a-f0-9]{64}", slot) or not self.state.get("amount"):
+            raise ValueError
+        if self.state.get("device_slot", slot) != slot:
+            raise ValueError
+        self.save(dict(self.state, device_slot=slot))
+
     def prepare(self, key, quote):
+        if self.state.get("device_slot"):
+            raise ValueError
         s = self.state
         if not s["amount"] or s["key"] != key or not isinstance(quote, str):
             raise ValueError

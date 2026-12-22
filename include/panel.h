@@ -7,6 +7,9 @@ namespace panel {
 constexpr int width = 368, height = 448;
 Arduino_ESP32QSPI bus(12, 11, 4, 5, 6, 7);
 Arduino_Canvas *screen = nullptr;
+Arduino_CO5300 *display = nullptr;
+uint32_t lastActive=0;
+bool dimmed=false;
 uint8_t touch = 0;
 
 // Both revisions share the QSPI address window and brightness commands.
@@ -67,7 +70,6 @@ bool begin() {
   }
   if (!touch) return false;
   if (touch==0x15) writeReg(touch,0xfe,1); // CST820: keep I2C available
-  Arduino_CO5300 *display;
   if (touch==0x38) display = new V1Panel();
   else display = new Arduino_CO5300(&bus,-1,0,false,width,height,16,0,0,0);
   screen = new Arduino_Canvas(width,height,display);
@@ -99,9 +101,30 @@ void text(int x, int y, int scale, uint16_t color, const String& s) {
   screen->print(s);
 }
 
+void wake() {
+  lastActive=millis();
+  if (dimmed) display->setBrightness(150);
+  dimmed=false;
+}
+
+// A touch that wakes the panel must not also buy an answer.
+bool idle(int y) {
+  if (y>=0) {
+    bool wasDimmed=dimmed;
+    wake();
+    return wasDimmed;
+  }
+  if (!dimmed && millis()-lastActive>45000) {
+    display->setBrightness(14);
+    dimmed=true;
+  }
+  return false;
+}
+
 void draw(const String& title, const String& message, const String& action="",
           const String& note="", bool pay=false) {
   if (!screen) return;
+  wake();
   constexpr uint16_t mint=0x8759, dim=0x9d57, ink=0x0883, amber=0xfd4f;
   screen->fillScreen(0);
   screen->setTextWrap(false);

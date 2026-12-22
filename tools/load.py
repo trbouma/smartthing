@@ -1,4 +1,4 @@
-"""Provision SmartThing over USB. Keep this terminal open for funded sessions."""
+"""Provision SmartThing over USB. Add --standalone to store the session on the board."""
 
 import argparse
 import base64
@@ -6,8 +6,10 @@ import getpass
 import io
 import json
 import re
+import secrets
 import time
 import warnings
+from contextlib import ExitStack
 
 import cbor2
 import serial
@@ -146,20 +148,56 @@ def main():
     parser.add_argument(
         "--journal", default=DEFAULT_PATH, help="Path to the encrypted budget file."
     )
+    parser.add_argument(
+        "--standalone",
+        action="store_true",
+        help="Save Wi-Fi and session on the device for automatic battery startup.",
+    )
+    mode.add_argument(
+        "--wifi",
+        action="store_true",
+        help="Change saved Wi-Fi on an already provisioned device.",
+    )
+    mode.add_argument(
+        "--forget",
+        action="store_true",
+        help="Forget Wi-Fi and an unfunded standalone session.",
+    )
     args = parser.parse_args()
     ports = [p.device for p in comports() if (p.vid, p.pid) == (0x303A, 0x1001)]
     if not args.port and len(ports) != 1:
         raise SystemExit("Connect one SmartThing or specify --port.")
     warnings.simplefilter("error", getpass.GetPassWarning)
-    with serial.Serial(
-        args.port or ports[0], 115200, timeout=0.3, write_timeout=5
-    ) as port:
+    with (
+        ExitStack() as stack,
+        serial.Serial(
+            args.port or ports[0], 115200, timeout=0.3, write_timeout=5
+        ) as port,
+    ):
         time.sleep(1)
-        exchange(port, {"cmd": "hello"}, b"SMARTTHING/2")
+        exchange(port, {"cmd": "hello"}, b"SMARTTHING/3")
         if port.readline().strip() not in (b"DISPLAY V1", b"DISPLAY V2"):
             raise SystemExit("Check the touchscreen and restart the board.")
+        if args.forget:
+            exchange(port, {"cmd": "forget"}, b"LOADED")
+            print("Unfunded session cleared.")
+            return
         journal = None
-        if args.fund or args.resume:
+        slot = None
+        if args.standalone and not args.wifi:
+            send(port, {"cmd": "slot"})
+            status = port.readline().strip()
+            if status.startswith(b"BUSY "):
+                raise SystemExit(
+                    "Board already has a funded session. It was left unchanged."
+                )
+            if not re.fullmatch(rb"SLOT [a-f0-9]{64}", status):
+                raise SystemExit("No empty device slot. Check SmartThing and retry.")
+            slot = status[5:].decode()
+            print(
+                "Anyone with the board can spend stored credits. Use a small test budget."
+            )
+        if (args.fund and not args.standalone) or args.resume:
             password = getpass.getpass(
                 "Journal passphrase (hidden, at least 12 characters): "
             )
@@ -167,11 +205,18 @@ def main():
                 raise SystemExit("Choose a longer passphrase.")
             if not args.resume and getpass.getpass("Confirm passphrase: ") != password:
                 raise SystemExit("Passphrases differ.")
-            journal = Journal(args.journal, password, args.resume)
+            journal = Journal(args.journal, password, args.resume, device_slot=slot)
+            stack.callback(journal.lock.close)
         ssid = input("2.4 GHz Wi-Fi name: ")
         password = getpass.getpass("Wi-Fi password (hidden): ")
         if not 1 <= len(ssid.encode()) <= 32 or len(password.encode()) > 63:
             raise SystemExit("Invalid Wi-Fi name or password length.")
+        if args.wifi:
+            exchange(
+                port, {"cmd": "wifi", "ssid": ssid, "password": password}, b"LOADED"
+            )
+            print("Wi-Fi updated. The payment session is unchanged.")
+            return
         if not args.resume:
             question = input(f"Question [{DEFAULT}]: ").strip() or DEFAULT
             if (
@@ -192,7 +237,8 @@ def main():
                 raise SystemExit(
                     "Expected a 1-100 credit Inference token from Clear Brazil."
                 )
-            journal.start(token, amount, question)
+            if journal:
+                journal.start(token, amount, question)
         if journal:
             s = journal.state
             print(f"Budget: {s['amount']} credits. Saved to {journal.path}.")
@@ -204,12 +250,38 @@ def main():
                 "pending": s["quote"] is not None,
                 "quote": s["quote"] or "",
             }
+            if args.standalone and s.get("answer") and not packet["pending"]:
+                packet["answer"] = s["answer"][:320]
+        elif args.fund:
+            packet = {
+                "question": question,
+                "token": token,
+                "amount": amount,
+                "key": secrets.token_hex(32),
+            }
         else:
             packet = {"question": question, "token": "", "amount": 0}
+        if args.standalone:
+            packet.update(standalone=True, slot=slot)
+            if journal:
+                if token_amount(s["token"]) != s["amount"]:
+                    raise SystemExit(
+                        "The journal asset or amount could not be verified."
+                    )
+                print(
+                    "Moving this budget to the ESP32. The Mac journal will become a stale snapshot."
+                )
+                if input("Type MOVE to confirm: ").strip() != "MOVE":
+                    raise SystemExit("Handoff cancelled before any changes.")
+                journal.handoff(slot)
         exchange(
             port, dict(cmd="load", ssid=ssid, password=password, **packet), b"LOADED"
         )
-        if journal:
+        if args.standalone:
+            print(
+                f"Saved on SmartThing ({packet['amount']} credits). USB may now be disconnected if the battery is connected."
+            )
+        elif journal:
             supervise(port, journal)
         else:
             print("Loaded in RAM. Tap Check offer for an unpaid test.")
@@ -229,5 +301,5 @@ if __name__ == "__main__":
         TypeError,
     ):
         raise SystemExit(
-            "Stopped. For a saved budget, restart the board and use --resume with the same journal."
+            "Stopped. Check the device first. Retry an interrupted handoff only with the same board, journal and flags."
         ) from None

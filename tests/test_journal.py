@@ -123,3 +123,19 @@ class TestRecovery(unittest.TestCase):
         self.assertEqual(again.state["amount"], 99)
         self.assertNotEqual(again.state["key"], key)
         self.assertTrue(again.state["question"].endswith("Light scatters."))
+
+    def test_device_handoff_prevents_stale_reuse(self):
+        slot = "e" * 64
+        self.j.prepare(self.j.state["key"], "c" * 64)
+        self.j.handoff(slot)
+        with self.assertRaises(ValueError):
+            self.j.prepare(self.j.state["key"], "c" * 64)
+        self.j.lock.close()
+        for other in (None, "f" * 64):
+            with self.assertRaises(SystemExit):
+                Journal(self.path, "private test passphrase", True, device_slot=other)
+        retry = Journal(self.path, "private test passphrase", True, device_slot=slot)
+        self.addCleanup(retry.lock.close)
+        self.assertEqual(retry.state["token"], token(100))
+        self.assertEqual(retry.state["quote"], "c" * 64)
+        self.assertEqual(retry.state["key"], self.j.state["key"])

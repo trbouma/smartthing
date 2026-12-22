@@ -5,9 +5,10 @@ to explore the cause behind each answer. Each paid tap buys one Clear402
 chat completion with one Clear Brazil Inference Credit. A 100-credit token
 can fund up to 100 settled answers at this price. Nothing runs automatically.
 
-The ESP32 connects to Clear402 over Wi-Fi. The Mac loads the board over USB
-and keeps an encrypted recovery journal. Keep the loader running while you
-use the device. The ESP32 needs no model provider account or API key.
+The ESP32 connects directly to Clear402 over Wi-Fi. After a one-time USB
+setup, standalone mode keeps the latest Cashu token and conversation state
+on the board. The original USB mode keeps an encrypted journal on the Mac.
+Neither mode needs a provider API key on the board.
 
 ## Set up Poetry
 
@@ -25,7 +26,53 @@ to refresh the Python dependencies. Commit the resulting lockfile.
 PlatformIO manages the ESP32 toolchain and C++ libraries pinned in
 `platformio.ini`.
 
-## Try it on a flashed board
+## Battery mode
+
+Install the current firmware and use the matching loader (protocol 3).
+Use a compatible 3.7 V battery on the [Waveshare main battery connector](https://docs.waveshare.com/ESP32-S3-Touch-AMOLED-1.8).
+Check polarity against the board documentation. The RTC backup pads cannot
+power the device. Keep USB attached for setup.
+
+**Anyone with the device can spend its balance.** Automatic boot requires
+no PIN. The device uses AES-256-GCM to protect the saved record, but stores
+the key in the same flash. An attacker with flash access could recover
+both the Wi-Fi password and the token. Use a small budget and a trusted host.
+
+Choose one command in the repository root.
+
+| Goal | Command |
+| --- | --- |
+| Save Wi-Fi and a question for an unpaid check | `poetry run python tools/load.py --standalone` |
+| Move an existing Mac budget to the board | `poetry run python tools/load.py --standalone --resume` |
+| Load a fresh 1–100 credit Inference token directly | `poetry run python tools/load.py --standalone --fund` |
+| Change Wi-Fi without changing the saved balance | `poetry run python tools/load.py --wifi` |
+| Clear the active standalone session after exhausting its credits | `poetry run python tools/load.py --forget` |
+
+For a handoff, stop the old loader after settlement. Enter the Mac journal
+passphrase and 2.4 GHz Wi-Fi credentials privately. Type `MOVE` when ready.
+The loader marks the encrypted Mac snapshot as transferred **before**
+sending the token. It can no longer be spent through the Mac loader. If USB
+fails before acknowledgement, restart the same board and retry the same
+handoff only if it is still empty. A fresh slot prevents a stale snapshot
+from replacing a loaded session. Do not reload an earlier token.
+
+After **Saved on SmartThing**, disconnect USB and use the PWR button if
+needed. The board reconnects to Wi-Fi and restores the question or latest
+answer. Tap **Check offer**, then **Answer**. Tap **Why?** for each paid
+follow-up. After 45 idle seconds the display dims. The first touch wakes it
+without spending. No tap is required to reconnect, and startup never pays.
+
+Before sending payment the board commits the exact request, quote, token and
+retry key in one NVS record. **Resume purchase** repeats that purchase after
+an interruption. **Check receipt** polls a pending ticket. Before enabling
+another paid tap it checks change and saves the new balance, answer and next
+question. An invalid record blocks spending. Avoid erasing or repartitioning
+flash. Loss of the board or its current record can lose the remaining funds.
+The Mac snapshot does not track subsequent change. Forgetting a session
+clears the active record, not all historical flash sectors.
+
+## Tethered USB mode
+
 
 Connect the board to a trusted Mac by USB. Look for **Infinite Why**.
 Tap **How to load** and **Back** to check touch. Use the repository root in
@@ -68,7 +115,7 @@ If autodetection fails, add `--port /dev/cu.usbmodem101` using the actual
 Mac port. The serial link is plaintext. The handshake is for compatibility.
 Only use a trusted device and host.
 
-## Pause and recover
+## Pause and recover a tethered session
 
 Wait for the terminal to report the settled balance, then press Ctrl-C.
 To continue, restart the board and run
@@ -96,14 +143,14 @@ current question and most recent answer excerpt, never the Wi-Fi password.
 
 The board checks the HTTPS gateway, `inference-mistral` route, Mistral Small
 3.2 model through OpenRouter, mint, unit, keyset, one-credit price and
-Cashu challenge. It rechecks terms on paid taps. For larger tokens, the Mac
+Cashu challenge. It rechecks terms on paid taps. For larger tokens, the active journal
 records the offer quote before authorizing the paid request. SmartThing
-checks the settled receipt and the Mac verifies the returned token's asset,
+checks the settled receipt and the active client verifies the returned token's asset,
 proof structure and amount before making the next turn available. The last
 credit follows the exact-payment path, including receipt polling when needed.
 Local checks cannot prove spendability. This prototype trusts Clear402 to
-return fresh change and requires a connected Mac. Keep sensitive information
-out of prompts. Tokens and credentials live in RAM on the board.
+return fresh change. Keep sensitive information
+out of prompts. Tethered sessions use RAM on the board.
 
 ## Build and install
 
@@ -115,7 +162,7 @@ poetry run pio run
 
 Before replacing firmware, verify the correct USB port and preserve a
 private full flash backup. This 16 MB flash / 8 MB octal PSRAM target
-uses a custom partition table. Upload replaces the bootloader, partition
+uses a custom partition table. The journal occupies 256 KiB at 0xc90000. Upload replaces the bootloader, partition
 table and application. Keep the flash backup outside the repository.
 
 ```sh
@@ -136,6 +183,8 @@ The last two commands check the current offer using only public data.
 
 ```sh
 poetry run python -m unittest discover -s tests
+clang++ -std=c++17 -Iinclude tests/credit.cpp -o .pio/check-credit
+PYTHONPATH=. poetry run python tests/credit_cases.py | .pio/check-credit
 clang++ -std=c++17 -Iinclude -I.pio/libdeps/smartthing/ArduinoJson/src tests/contract.cpp -o .pio/check-contract
 curl -fsS 'https://compute.safebox.dev/api/terms?route=inference-mistral' > .pio/terms.json
 .pio/check-contract .pio/terms.json
