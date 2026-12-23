@@ -45,6 +45,23 @@ Think of handing over a ten-unit note for a one-unit purchase. The device
 gets a new nine-unit note back. It can use that change again. If you add
 more while it still has credits, it can hold the extra tokens in reserve.
 
+## What if the question box gets lost?
+
+Imagine the child leaves the box on a bench just before the five-credit
+top-up. Whoever finds it could spend the eight credits still on the box.
+Could they take another ten from your phone?
+
+**No.** You gave the box credits to spend. You kept control of your
+wallet. That’s **funded spending**. You can stop adding credits, though
+you generally can’t take back the ones you already sent.
+
+With **delegated spending**, you would give the box permission to charge
+your account under rules you set. You could limit it to ten credits and
+revoke that permission if the box went missing. Both approaches can set
+the same budget. The difference is what the box carries away with it.
+
+[See how the same choice works for AI assistants in Clear402 004](https://trbouma.github.io/clear402/milestone-004/).
+
 ## Who does what?
 
 - [Clear](https://trbouma.github.io/clear/) issues the credits under the treasury's authority and checks whether they have already been spent.
@@ -54,6 +71,21 @@ more while it still has credits, it can hold the extra tokens in reserve.
 
 The service operator manages the provider account. The device owner can
 choose a small budget without handing over an API key or opening a recurring subscription.
+
+## Prepaid Intelligence
+
+What if the question box came with **100 credits included**? You could
+give it as a birthday present. The family connects it to Wi-Fi, and the
+first question is ready to ask. At one credit an answer, that gift could
+pay for a hundred small discoveries.
+
+When the credits run out, the family decides whether to add more. Someone
+could even send another ten credits from a nearby phone as a gift. There’s
+no monthly bill to cancel.
+
+That’s the idea behind **Prepaid Intelligence**. SmartThing already buys
+answers, keeps change and accepts Bluetooth top-ups. Selling it with the
+first allowance included is a product idea to test.
 
 ## What else could this make possible?
 

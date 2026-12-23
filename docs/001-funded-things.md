@@ -20,10 +20,27 @@ A person can give a pocket display a finite budget for AI requests over
 Bluetooth and walk away with their phone. The display can spend that
 budget over Wi-Fi without a model-provider account or API key of its own.
 
-This extends the funded agent pattern into a physical object. The first
-application is a pocket display. A button press or an explicitly enabled
-idle timer can initiate a purchase. The funding decision and the decision
-to use the service happen at different times, on different devices.
+## Delegated spending and funded spending
+
+With **delegated spending**, a device could hold permission to charge
+the owner’s account for each new fact, subject to a cap the owner can
+change or revoke. SmartThing demonstrates **funded spending**. OakGate
+transfers a finite allowance. The ESP32 holds the tokens and has no
+permission to withdraw more from the owner’s wallet.
+
+Hourly Trivia makes the distinction visible. The timer can decide *when*
+to buy a fact. It cannot decide *how much more to take from the owner*.
+At one credit per fact, ten credits cover at most ten purchases, including
+manual requests, until someone adds funds. A top-up is a separate transfer.
+
+The exposure includes all spendable tokens on the device, both active
+and in reserve. Someone who obtains them could spend the remaining value.
+Stopping future top-ups cannot recall a bearer token already handed over.
+An automatic refill from the owner’s account would introduce a separate
+spending permission and change that boundary.
+
+[Clear402 004 — Funded Agents and Pay-Per-Use Services](https://trbouma.github.io/clear402/milestone-004/)
+explains how the same choice applies to software agents.
 
 ## What we demonstrated
 
@@ -36,6 +53,28 @@ to use the service happen at different times, on different devices.
 The live demonstration establishes the purchase and refill loop. It does
 not establish battery life, production security, large-scale reliability
 or the accuracy of generated answers.
+
+## Prepaid Intelligence
+
+**Funded Things** describes how a device holds and spends value.
+**Prepaid Intelligence** is a way to sell a device with its first
+allowance included in the purchase price.
+
+Consider a question box sold with 100 Inference Credits. After Wi-Fi
+setup, the owner could check the balance and buy a first answer without
+opening a model-provider account. At one credit per answer, the allowance
+covers 100 answers. Each purchase draws on that balance, including any
+scheduled purchases the owner enables.
+
+When the next answer costs more than the remaining balance, the box
+should pause purchases, keep the last answer visible and offer a top-up.
+The owner could send another token from OakGate over Bluetooth. The
+device would have no permission to bill the owner automatically.
+
+SmartThing has demonstrated purchases, change and local top-ups. A retail
+pilot would also need to protect the initial token until handover, let
+the buyer verify the opening balance and explain prices, service
+availability and how to replenish credits.
 
 ## One purchase, end to end
 
@@ -66,11 +105,12 @@ the existing receipt or resume the same purchase. A missing response is
 not evidence that no payment took place. An unresolved payment pauses
 automatic purchases. Never spend a copied token or restore an older balance.
 
-The pilot accepts up to 100 credits per tender. The reserve queue holds up
-to eight tokens within 8,192 encoded bytes. The [selection logic](../include/tender.h)
-leaves reserves that do not fit for later. A new top-up can extend the
-device's budget. This mechanism limits prepaid spending but does not
-control which topics the device may discuss.
+Each Bluetooth top-up or new USB load accepts up to 100 Inference Credits.
+A standalone purchase can combine the active token and up to eight reserves
+within 1,000 credits and 8,192 header bytes, subject to lower service limits.
+The [selection logic](../include/tender.h) leaves reserves that do not fit
+for later. These limits govern individual transfers and purchases. The
+device’s allowance includes the value left in reserve.
 
 ### Trust boundaries
 
