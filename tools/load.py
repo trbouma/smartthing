@@ -326,7 +326,7 @@ def main():
                 exchange(port, {"cmd": "chatterbox"}, b"CHATTERBOX 60")
             except SystemExit as error:
                 raise SystemExit("Chatterbox unavailable. Check the Waveshare firmware and port.") from error
-            print("Chatterbox automatically spends 1 Inference Credit per minute "
+            print("Chatterbox waits 60 seconds after displaying each reply and spends 1 Inference Credit per turn "
                   "until empty, including after restart or top-up. Tap Pause to stop.")
         if selected == "blockmonitor":
             try:

@@ -66,11 +66,15 @@ On a Waveshare with current firmware and a standalone session, run
 poetry run python tools/load.py --target waveshare --switch --mode chatterbox
 ```
 
-**This authorizes one credit per minute, up to the full balance.** Confirm
+**This authorizes one credit per turn, up to the full balance.** Confirm
 the device and enter your topic. After a minute, Pip opens the conversation.
 You can unplug USB if the device has battery power and Wi-Fi.
 
-Tap **Pause** to stop spending. At zero, the last reply stays on screen.
+The countdown starts when the reply appears. You get a full minute before
+the next request. For longer replies, tap **Prev** or **Next** beside the
+page count. Paging costs nothing and leaves the countdown running.
+Tap **Pause** for more time and **Resume** to start a fresh minute.
+At zero, you can still page through the final reply.
 A Bluetooth refill starts a new minute after restart unless paused.
 If a payment needs review, resolve it before continuing.
 

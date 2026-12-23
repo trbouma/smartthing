@@ -88,7 +88,6 @@ void selectMode(JsonVariantConst config) {
   chat={};
   if (chatter) {
     chat.topic=config["question"].as<const char*>();
-    chat.timer.start(millis());
   }
   haiku=config["mode"]=="haiku";
   trivia=config["mode"]=="trivia";
@@ -603,12 +602,16 @@ void pauseSession() {
 }
 
 void showChat(const String &notice) {
+#ifdef SMARTTHING_WAVESHARE
   const bool replied=stage==Stage::Done;
   const String title=replied?String("Chatterbox / ")+chat.lastSpeaker():"Chatterbox";
-  const String &line=replied?answer:question;
-  bool more=(page+1)*126<line.length();
-  draw(title,notice.length()?notice:line.substring(page*126,(page+1)*126),
-       balance && !chat.paused?"Pause":more?"Next page":balance?"Resume - 1/min":"Top up",funds());
+  const String &line=notice.length()?notice:(replied?answer:question);
+  if (notice.length()) page=0;
+  const String note=funds();
+  if (chat.awaitingDisplay && !chat.paused && balance) panel::countdownSeconds=60;
+  draw(title,line,!balance?"Top up":chat.paused?"Resume":"Pause",note,false,nullptr,false,page);
+  if (panel::healthy()) chat.displayed(millis());
+#endif
 }
 
 void showAnswer() {
@@ -639,7 +642,7 @@ void settleLocal() {
   if (world) { edition=cutoff=""; question=brief::prompt; }
   else if (chatter) {
     question=answer.substring(0,320);
-    chat.advance(millis());
+    chat.advance();
   }
   else if (trivia) question=modes::topic(esp_random(),question.c_str());
   else if (haiku) question=modes::nextPoem(answer.c_str()).c_str();
@@ -705,7 +708,7 @@ void check(bool paid) {
   panel::refillLink=false;
   bool retry=stage==Stage::Retry;
   const time_t manualStart=world && paid && stage==Stage::Review ? time(nullptr) : 0;
-  if (chatter && paid) chat.timer.start(millis());
+  if (chatter && paid) chat.beginTurn();
   if (trivia && hourly) triviaSchedule.onRequest(millis(),paid,retry);
   draw("Connecting","Checking Wi-Fi, clock and the one-credit Clear402 offer.");
   if (!panel::healthy()) return;
@@ -921,11 +924,11 @@ void loop() {
   }
   if (chatter && standalone && storageReady && (stage==Stage::Ready || stage==Stage::Done)) {
     if (!input.wakeOnly && input.action==Action::Header) return showFunds();
-    const String &line=stage==Stage::Done?answer:question;
+    if (!input.wakeOnly && input.action==Action::Previous) { --page; return showChat(); }
+    if (!input.wakeOnly && input.action==Action::Next) { ++page; return showChat(); }
     if (!input.wakeOnly && input.action==Action::Primary) {
-      if ((!balance || chat.paused) && (page+1)*126<line.length()) { ++page; return showChat(); }
       if (!balance) return showFunds();
-      chat.toggle(millis());
+      chat.toggle();
       if (!checkpoint(stage==Stage::Done?"answer":"ready")) return rejectStorage();
       return showChat();
     }

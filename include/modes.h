@@ -84,17 +84,22 @@ struct Conversation {
   int turn=0;
   bool paused=false;
   ChatSchedule timer;
+  bool awaitingDisplay=true;
   bool due(uint32_t now, int balance) const {
-    return timer.due(now,!paused,balance,true);
+    return timer.due(now,!paused,balance,!awaitingDisplay);
   }
-  void toggle(uint32_t now) {
+  void toggle() {
     paused=!paused;
-    timer.start(now);
+    awaitingDisplay=true;
   }
-  void advance(uint32_t now) {
-    turn=turn==1?2:1;
-    // Skip missed turns if a receipt took a minute or more to settle.
-    if (!timer.secondsLeft(now)) timer.start(now);
+  void beginTurn() { awaitingDisplay=true; }
+  void advance() { turn=turn==1?2:1; }
+  void displayed(uint32_t now) {
+    // Start after the first complete frame. Paging and redraws keep the deadline.
+    if (awaitingDisplay && !paused) {
+      timer.start(now);
+      awaitingDisplay=false;
+    }
   }
   const char *lastSpeaker() const { return turn==1?"Pip":"Kit"; }
   std::string prompt(const std::string &line) const {

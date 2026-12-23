@@ -4,7 +4,8 @@
 int main() {
   modes::Conversation chat;
   chat.topic="Could cats run a city?";
-  chat.timer.start(100);
+  assert(!chat.due(90000,3));
+  chat.displayed(100);
   assert(chat.timer.secondsLeft(100)==60);
   assert(!chat.timer.due(60099,true,3,true));
   assert(chat.timer.due(60100,true,3,true));
@@ -13,10 +14,15 @@ int main() {
   assert(!chat.timer.due(60100,true,3,false));
   const auto first=chat.prompt(chat.topic);
   assert(first.find(chat.topic)!=std::string::npos && first.find("You are Pip")!=std::string::npos);
-  chat.timer.start(60100);
+  chat.beginTurn();
   assert(chat.prompt(chat.topic)==first);
-  chat.advance(65100);
-  assert(chat.timer.secondsLeft(65100)==55);
+  chat.advance();
+  assert(!chat.due(65100,3)); // Response received, frame still being drawn.
+  chat.displayed(65200);
+  assert(chat.timer.secondsLeft(65200)==60);
+  chat.displayed(90000); // Paging must not restart the minute.
+  assert(!chat.due(125199,3));
+  assert(chat.due(125200,3));
   const auto second=chat.prompt("Who would be mayor?");
   assert(second.find("You are Kit")!=std::string::npos && second.find(chat.topic)!=std::string::npos);
   assert(second.find("Pip: Who would be mayor?")!=std::string::npos);
@@ -24,26 +30,35 @@ int main() {
   restored.topic=chat.topic;
   restored.turn=chat.turn;
   assert(restored.prompt("Who would be mayor?")==second);
-  chat.advance(180500);
-  assert(chat.timer.secondsLeft(180500)==60);
+  chat.beginTurn();
+  assert(!chat.due(230000,1)); // No second request during a slow turn.
+  chat.advance();
+  chat.displayed(230500);
+  assert(chat.timer.secondsLeft(230500)==60);
+  assert(!chat.due(290499,1) && chat.due(290500,1));
+  assert(!chat.due(290500,0));
   assert(chat.prompt("The tabby.").find("Kit: The tabby.")!=std::string::npos);
   assert(chat.prompt("The tabby.").find("You are Pip")!=std::string::npos);
   chat.timer.start(UINT32_MAX-20000);
   assert(!chat.timer.due(39998,true,1,true));
   assert(chat.timer.due(39999,true,1,true));
 
-  chat.toggle(100000);
+  chat.toggle();
+  chat.displayed(100000);
   assert(chat.paused && !chat.due(500000,10));
-  chat.toggle(500000);
+  chat.toggle();
+  chat.displayed(500000);
   assert(!chat.paused && !chat.due(559999,10));
   // A finite three-credit allowance buys exactly three turns.
   int credits=3, turns=0;
   for (uint32_t now=500000; now<1100000; now+=1000) {
     if (!chat.due(now,credits)) continue;
-    chat.timer.start(now);
-    chat.advance(now+5000);
+    chat.beginTurn();
+    chat.advance();
+    chat.displayed(now+5000);
     --credits;
     ++turns;
+    now+=5000;
   }
   assert(turns==3 && credits==0 && !chat.due(1200000,0));
 

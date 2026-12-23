@@ -1,5 +1,6 @@
 #include "controls.h"
 #include <cassert>
+#include <string>
 using namespace panel;
 
 int main() {
@@ -12,6 +13,36 @@ int main() {
   assert(touchAction(200,368)==Action::Primary);
   assert(touchAction(200,428)==Action::Primary);
   assert(touchAction(200,429)==Action::Other);
+  // A six-line page leaves room for the pager, credit strip and pause button.
+  std::string longWord(ReplyPage::columns*ReplyPage::rows,'a');
+  ReplyPage single(longWord.c_str(),longWord.size(),0);
+  assert(single.count==1 && single.hit(300,280)==Action::Other);
+  longWord+=longWord+"Z";
+  ReplyPage first(longWord.c_str(),longWord.size(),0);
+  ReplyPage middle(longWord.c_str(),longWord.size(),1);
+  ReplyPage last(longWord.c_str(),longWord.size(),2);
+  assert(first.count==3 && first.hit(16,254)==Action::Other);
+  assert(first.hit(240,254)==Action::Next && first.hit(351,301)==Action::Next);
+  assert(middle.hit(127,301)==Action::Previous && middle.hit(300,270)==Action::Next);
+  assert(middle.hit(128,270)==Action::Other && middle.hit(300,302)==Action::Other);
+  assert(last.hit(16,254)==Action::Previous && last.hit(300,280)==Action::Other);
+  assert(last.end[0]-last.start[0]==1 && longWord[last.start[0]]=='Z');
+  assert(last.hit(180,390)==Action::Other && touchAction(180,390)==Action::Primary);
+  std::string sentence;
+  for (int i=0;i<80;i++) sentence+="Every word belongs here. ";
+  sentence.pop_back(); // Replies are trimmed before display.
+  std::string rebuilt;
+  for (int i=0;;++i) {
+    ReplyPage part(sentence.c_str(),sentence.size(),i);
+    for (int j=0;j<ReplyPage::rows && part.end[j]>part.start[j];++j) {
+      int size=part.end[j]-part.start[j];
+      assert(size<=27);
+      if (!rebuilt.empty()) rebuilt+=" ";
+      rebuilt+=sentence.substr(part.start[j],size);
+    }
+    if (i+1==part.count) break;
+  }
+  assert(rebuilt==sentence);
   Buttons b;
   assert(b.sample(0,Ok)==Action::None);
   assert(b.sample(1000,Ok)==Action::None);

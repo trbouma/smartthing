@@ -61,7 +61,7 @@ At zero credits, purchases stop. Bring the phone back to add more. You can also 
 
 **Infinite Haiku** carries an image from the last poem into a new one. A snowy path might become a moonlit garden.
 
-**[Chatterbox](try.md#chatterbox)** gives Pip and Kit a topic to discuss on Waveshare. They take turns every minute, spending one credit per reply until you pause them or the balance reaches zero.
+**[Chatterbox](try.md#chatterbox)** gives Pip and Kit a topic to discuss on Waveshare. Each reply costs one credit and stays on screen for a full minute before the next request. Tap Pause for more reading time.
 
 **Random Trivia** brings up a new fact on demand. In optional hourly mode the display wakes for a new fact every hour. Asking for a new fact restarts the hour. Waking the screen to read it does not. Leave that mode off for manual spending only.
 

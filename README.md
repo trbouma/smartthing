@@ -25,7 +25,7 @@ calls each app a **mode**.
 | [Block Monitor](#block-monitor) `blockmonitor` | Latest Bitcoin block and statistics every 10 minutes | Yes | Yes | Free |
 | [Infinite Why](#choose-a-mode) `why` | Follow each answer with another “Why?” | Yes | Yes | 1 credit per answer |
 | [Infinite Haiku](#choose-a-mode) `haiku` | A new poem inspired by the previous one | Yes | Yes | 1 credit per poem |
-| [Chatterbox](#chatterbox-on-waveshare) `chatterbox` | Two voices continue your conversation every minute | Yes | No | 1 credit per turn |
+| [Chatterbox](#chatterbox-on-waveshare) `chatterbox` | Two voices take turns with a minute to read each reply | Yes | No | 1 credit per turn |
 | [Random Trivia](#random-trivia) `trivia` | A new fact on demand or hourly | Yes | Yes | 1 credit per fact |
 | [World Brief](#world-brief-on-crowpanel) `brief` | A compact geopolitical briefing on schedule or on demand | No | Yes | 1 credit per briefing |
 
@@ -34,7 +34,7 @@ share the device’s balance of Clear Brazil Inference Credits. You can
 [top up from OakGate](#top-up-from-oakgate-over-bluetooth) and use the
 remaining credits across apps.
 
-**Automatic spending** starts when you select Chatterbox (one credit per minute), select World Brief or enable
+**Automatic spending** starts when you select Chatterbox (one credit per turn), select World Brief or enable
 `--hourly` for standalone Trivia on a funded device. World Brief buys at
 06:00, noon and 18:00 Toronto time by default. Switch to Block Monitor to
 stop scheduled purchases and keep your balance.
@@ -219,10 +219,11 @@ Give Pip and Kit a topic. Pip opens with a question and Kit replies.
 The two take turns, using the original prompt and the most recent reply.
 The screen shows the speaker, the countdown and the remaining credits.
 
-**Selecting Chatterbox authorizes one Inference Credit per minute.**
+**Selecting Chatterbox authorizes one Inference Credit per turn.**
 The app can spend the entire active and reserve balance, including later
 top-ups. Start with a few credits. The first request starts after 60 seconds.
-A fully funded hour can cost 60 credits. The display needs Wi-Fi and power.
+Each new reply gets a full 60 seconds on screen before the next request.
+Network and payment processing time are additional. The display needs Wi-Fi and power.
 
 On a Waveshare already set up for standalone use, install the current
 firmware if needed and switch without replacing the saved Wi-Fi or funds.
@@ -243,7 +244,10 @@ inside the lighthouse lens. Who is there?” or press Return for the default.
 The prompt goes to the AI service. Use up to 160 printable ASCII characters.
 
 - Tap **Pause** to stop automatic purchases. If dimmed, wake the display
-  first. Read any additional pages, then tap **Resume** for a fresh minute.
+  first. Tap **Resume** for a fresh minute.
+- Long replies show **Prev**, **Next** and a page count. You can page in
+  either direction while running, paused or out of credits. Turning a page
+  costs nothing and leaves the countdown unchanged.
 - Restarting retains the prompt, speaker, latest reply, pause setting and
   credits. An active session starts a new minute. Missed turns never queue.
 - At zero, the last reply stays visible. **Top up** continues the conversation

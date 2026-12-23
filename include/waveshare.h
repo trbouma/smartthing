@@ -10,6 +10,7 @@ Arduino_Canvas *screen = nullptr;
 Arduino_CO5300 *display = nullptr;
 uint32_t lastActive=0;
 bool dimmed=false;
+ReplyPage visibleReply("",0,0);
 
 uint8_t touch = 0;
 
@@ -140,7 +141,7 @@ bool idle(int y) {
 }
 
 void draw(const String& title, const String& message, const String& action="",
-          const String& note="", bool pay=false, const std::string *poem=nullptr, bool result=false) {
+          const String& note="", bool pay=false, const std::string *poem=nullptr, bool result=false, int replyPage=-1) {
   if (!screen) return;
   wake();
   constexpr uint16_t mint=0x8759, dim=0x9d57, ink=0x0883, amber=0xfd4f;
@@ -171,10 +172,24 @@ void draw(const String& title, const String& message, const String& action="",
       text((width-12*int(line.length()))/2,y,2,0xffff,line);
     }
   }
+  visibleReply=replyPage<0?ReplyPage("",0,0):ReplyPage(message.c_str(),message.length(),replyPage);
+  if (replyPage>=0) {
+    const auto &p=visibleReply;
+    for (int i=0;i<ReplyPage::rows && p.end[i]>p.start[i];++i)
+      text(20,122+21*i,2,0xffff,message.substring(p.start[i],p.end[i]));
+    if (p.count>1) {
+      screen->fillRoundRect(16,254,112,48,12,0x1125);
+      screen->fillRoundRect(240,254,112,48,12,0x1125);
+      text(36,270,2,p.number?mint:dim,"< Prev");
+      text(260,270,2,p.number+1<p.count?mint:dim,"Next >");
+      String label=String(p.number+1)+" / "+String(p.count);
+      text((width-12*int(label.length()))/2,270,2,0xffff,label);
+    }
+  }
   int y=136;
   // The built-in font is 6x8 at scale 1. Wrap to 27 columns.
   int start=0, length=message.length();
-  while (!poem && start<length && y<=292) {
+  while (replyPage<0 && !poem && start<length && y<=292) {
     int end=min(length,start+27);
     if (end<length && message[end]!=' ') {
       int space=message.lastIndexOf(' ',end);
@@ -207,7 +222,9 @@ Input input() {
   bool touched=false;
   int x=0;
   int y=press(touched,x);
-  return {touchAction(x,y),touched,idle(y)};
+  Action action=touchAction(x,y);
+  if (action==Action::Other) action=visibleReply.hit(x,y);
+  return {action,touched,idle(y)};
 }
 
 void blockScreen(const blockmonitor::Block &b,const String &mined,const String &status) {
