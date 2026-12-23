@@ -131,7 +131,7 @@ def query(port, command, display):
             raise SystemExit("Display changed during the USB handshake.")
 
 
-def identify(device, target, first=False, boot=False):
+def identify(device, target, first=False, boot=False, recovery=False):
     with serial.Serial(port=None, baudrate=115200, timeout=0.5, write_timeout=2) as port:
         port.port = device
         # The ESP32-S3 USB console needs DTR to deliver replies. Leave RTS
@@ -165,7 +165,14 @@ def identify(device, target, first=False, boot=False):
         state = query(port, b"status", display)
         if state not in (b"EMPTY", b"UNFUNDED", b"FUNDED"):
             raise SystemExit("Device busy, blocked or in USB mode. Resolve the session first.")
-        if not boot and state != b"EMPTY":
+        if recovery:
+            # Older firmware cannot distinguish a retry from a receipt over USB.
+            # Only install firmware. The new app independently verifies the journal.
+            if (state != b"FUNDED" or query(port,b"refill_status",display) != b"REFILL unavailable"
+                    or not re.fullmatch(rb"ACTIVE [1-9]\d* RESERVE [1-9]\d* COUNT [1-8]",
+                                        query(port,b"balances",display))):
+                raise SystemExit("Expected a suspended standalone batch with reserves.")
+        elif not boot and state != b"EMPTY":
             if query(port, b"refill_status", display) not in (b"REFILL ready", b"REFILL full"):
                 raise SystemExit("Device is not idle. Finish payment recovery first.")
         print(f"Detected {DISPLAYS[display]} ({state.decode()}).")
@@ -262,6 +269,8 @@ def main():
                         help="Check the running display and status without building or flashing.")
     action.add_argument("--first-install", action="store_true",
                         help="Replace factory or diagnostic firmware on an unfunded board.")
+    action.add_argument("--recovery-upgrade", action="store_true",
+                        help="Install recovery firmware on a suspended standalone batch. Preserve the journal.")
     args = parser.parse_args()
     if args.verify_only:
         verify_boot(select_port(args.port), args.target, None)
@@ -273,10 +282,12 @@ def main():
     print(f"Target {args.target} / {BOARDS[args.target].env} on {port.device}")
     if args.first_install:
         print("First install replaces factory firmware. Verify the board label and back up flash first.")
-    previous = identify(port.device, args.target, args.first_install)
+    if args.recovery_upgrade:
+        print("Use only on the Recover screen after restarting. Do not resume the purchase.")
+    previous = identify(port.device, args.target, args.first_install, recovery=args.recovery_upgrade)
     confirm("Enter the bootloader? This restarts the board and clears RAM")
     check_port(port)
-    if previous and identify(port.device, args.target) != previous:
+    if previous and identify(port.device, args.target, recovery=args.recovery_upgrade) != previous:
         raise SystemExit("Board changed during confirmation.")
     try:
         install(tool, port, args.target, files, args.first_install)

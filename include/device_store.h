@@ -85,6 +85,25 @@ class Store {
     return exists==ESP_OK && read(plain) && !deserializeJson(session,plain) &&
            (session["version"]==1 || session["version"]==2 || session["version"]==3) && !session.overflowed();
   }
+  // Preserve the previous authenticated ciphertext before changing session.
+  // If either commit is interrupted, the primary blob remains old or new.
+  bool archivePending(const JsonDocument &session) {
+    String current,expected;
+    if (session["phase"]!="pending" || session.overflowed() ||
+        serializeJson(session,expected)!=measureJson(session) ||
+        !read(current) || current!=expected) return false;
+    size_t n=0;
+    if (nvs_get_blob(handle,"session",nullptr,&n)!=ESP_OK || n>maxSize || n<=overhead) return false;
+    std::vector<uint8_t> blob(n),check(n);
+    if (nvs_get_blob(handle,"session",blob.data(),&n)!=ESP_OK ||
+        nvs_set_blob(handle,"rejected",blob.data(),n)!=ESP_OK ||
+        nvs_commit(handle)!=ESP_OK) return false;
+    return nvs_get_blob(handle,"rejected",check.data(),&n)==ESP_OK && blob==check;
+  }
+  bool forgetArchive() {
+    esp_err_t rc=nvs_erase_key(handle,"rejected");
+    return rc==ESP_ERR_NVS_NOT_FOUND || (rc==ESP_OK && nvs_commit(handle)==ESP_OK);
+  }
   bool save(const JsonDocument &session) {
     if (session.overflowed()) return false;
     String plain,check;

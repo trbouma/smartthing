@@ -572,6 +572,45 @@ active token or queue. It cannot detect all previously spent proofs.
 Run the additional framing checks with
 `clang++ -std=c++17 -Iinclude tests/refill.cpp -o .pio/check-refill && .pio/check-refill`.
 
+### Recover a rejected batch with a spent token
+
+If a combined purchase shows **Needs review**, leave the credits in place.
+Check the provider for an outstanding purchase first. Restart the board
+into **Recover** and leave **Resume purchase** untouched. Connect USB and
+keep Wi-Fi available. Use the matching target (`waveshare` or `crowpanel`).
+
+```sh
+# Review only
+poetry run python tools/recover.py --target waveshare
+# Review again and explicitly confirm within two minutes
+poetry run python tools/recover.py --target waveshare --apply
+```
+
+Use `--port` to select a specific board. For older firmware missing these
+commands, install the recovery build once with
+`poetry run python tools/flash.py --target waveshare --recovery-upgrade`
+only on the suspended **Recover** screen with reserves. This preserves
+the partition and verifies its checksum. Never use `--first-install` here.
+
+The board sends public proof IDs to Clear Brazil over HTTPS. Checking them
+together can link the tokens at the mint. No bearer tokens go to the Mac.
+Recovery requires both a fully spent token and a fully unspent token among
+the submitted inputs. An atomic swap cannot have consumed that combination.
+Any pending, partially spent, unknown or incomplete result, or a spent
+unsubmitted reserve, blocks recovery. Single payments, receipt polling and
+all-spent batches keep their original recovery paths.
+
+After confirmation the board checks again, archives the latest rejected
+session in encrypted storage, then saves the retained tokens with a fresh
+request key. The next successful recovery replaces that archive. Forgetting
+the device session removes it. If interrupted, restart and verify balances
+before acting. A saved pending request stays recoverable until the new
+checkpoint commits. Recovery itself never buys an answer or swaps credits.
+
+For example, 86 active credits plus reserves of 16 spent and 32 unspent
+leave 118 credits available. A later one-credit purchase can consolidate
+the two good tokens into 117 credits of change.
+
 ## Documentation
 
 The visitor site lives in `website/`. Technical milestones live in `docs/`.

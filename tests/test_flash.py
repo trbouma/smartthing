@@ -56,12 +56,21 @@ class FlashTests(unittest.TestCase):
                 flash.main()
             self.tool.detect_chip.assert_not_called()
 
-    def identify(self, *responses, first=False):
+    def identify(self, *responses, first=False, recovery=False):
         with patch.object(flash.serial, "Serial") as serial:
             port = serial.return_value.__enter__.return_value
             port.readline.side_effect = [b"SMARTTHING/3", *responses]
             with patch.object(flash.time, "sleep"):
-                return flash.identify("usb1", "waveshare", first)
+                return flash.identify("usb1", "waveshare", first, recovery=recovery)
+
+    def test_recovery_upgrade_requires_suspended_reserves(self):
+        replies = (b"DISPLAY V1", b"FUNDED", b"REFILL unavailable")
+        valid = b"ACTIVE 86 RESERVE 48 COUNT 2"
+        self.assertEqual(self.identify(*replies, valid, recovery=True), replies[0])
+        for args in [(*replies, b"ACTIVE 86 RESERVE 0 COUNT 0"),
+                     (*replies[:2], b"REFILL ready"), (replies[0], b"USB")]:
+            with self.assertRaises(SystemExit):
+                self.identify(*args, recovery=True)
 
     def test_identity_and_idle_required(self):
         for responses in [(b"DISPLAY CROWPANEL",), (b"DISPLAY V1", b"USB"),

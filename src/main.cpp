@@ -3,6 +3,7 @@
 #include "block_feed.h"
 #include "panel.h"
 #include "device_store.h"
+#include "mint_state.h"
 #include "modes.h"
 #include "nearby.h"
 #include "reserves.h"
@@ -277,9 +278,57 @@ void rejectStorage() {
   draw("Storage error","Session paused. Restart to read the saved state. Do not erase flash or load a replacement token.");
 }
 
+// Explicit USB maintenance only. Never auto-abandon a pending request.
+String recoveryNonce;
+uint32_t recoveryTime=0;
+recovery::Plan reviewed;
+void recoverBatch(const JsonDocument &command) {
+  bool apply=command["cmd"]=="recover_apply";
+  bool confirmed=apply && recoveryNonce.length()==64 &&
+                 command["nonce"]==recoveryNonce && millis()-recoveryTime<120000;
+  recoveryNonce="";
+  if (!standalone || !storageReady || !displayReady || nearby::active ||
+      stage!=Stage::Retry || !batchMask || session["phase"]!="pending" ||
+      (apply && !confirmed)) {
+    Serial.println("RECOVERY locked");
+    return;
+  }
+  recovery::Plan fresh;
+  if (!recovery::check(session,fresh)) {
+    Serial.println("RECOVERY unresolved");
+    return;
+  }
+  if (!apply) {
+    reviewed=fresh;
+    recoveryNonce=device::randomId();
+    recoveryTime=millis();
+    Serial.printf("RECOVERY keep %d quarantine %d mask %u %s\n",fresh.keep,fresh.quarantine,
+                  fresh.spent,recoveryNonce.c_str());
+    return;
+  }
+  if (fresh.spent!=reviewed.spent || fresh.keep!=reviewed.keep ||
+      fresh.quarantine!=reviewed.quarantine) {
+    Serial.println("RECOVERY changed");
+    return;
+  }
+  JsonDocument next;
+  if (!recovery::prepare(session,fresh,device::randomId().c_str(),next) ||
+      !store.archivePending(session)) {
+    Serial.println("RECOVERY unchanged");
+    return;
+  }
+  // After a write attempt, reload only from durable storage, even on error.
+  bool saved=store.save(next);
+  Serial.println(saved?"RECOVERY saved":"RECOVERY verify");
+  Serial.flush();
+  delay(250);
+  ESP.restart();
+}
+
 void load(char *data) {
   JsonDocument d;
   if (deserializeJson(d,data)) return;
+  if (d["cmd"]=="recover_check" || d["cmd"]=="recover_apply") return recoverBatch(d);
   if (d["cmd"]=="hello") {
     Serial.println("SMARTTHING/3");
     Serial.println(displayReady ? panel::displayId() : "DISPLAY ERROR");
@@ -361,6 +410,7 @@ void load(char *data) {
     if (!storageReady || balance || stage==Stage::Blocked || !standalone) {
       Serial.println("REJECT"); return;
     }
+    if (!store.forgetArchive()) { Serial.println("REJECT"); return; }
     session.clear();
     session["version"]=1;
     session["phase"]="empty";
@@ -586,6 +636,7 @@ void waitForReceipt() {
 }
 
 void check(bool paid) {
+  recoveryNonce="";
   if (monitor) return;
   panel::refillLink=false;
   bool retry=stage==Stage::Retry;
