@@ -67,15 +67,15 @@ poetry run python tools/load.py --target waveshare --switch --mode chatterbox
 ```
 
 **This authorizes one credit per turn, up to the full balance.** Confirm
-the device and enter your topic. After a minute, Pip opens the conversation.
+the device and enter your topic. After ten minutes, Pip opens the conversation.
 You can unplug USB if the device has battery power and Wi-Fi.
 
-The countdown starts when the reply appears. You get a full minute before
+The countdown starts when the reply appears. You get ten full minutes before
 the next request. For longer replies, tap **Prev** or **Next** beside the
 page count. Paging costs nothing and leaves the countdown running.
-Tap **Pause** for more time and **Resume** to start a fresh minute.
+Tap **Pause** for more time and **Resume** to start a fresh ten-minute countdown.
 At zero, you can still page through the final reply.
-A Bluetooth refill starts a new minute after restart unless paused.
+A Bluetooth refill starts a new ten-minute countdown after restart unless paused.
 If a payment needs review, resolve it before continuing.
 
 [Build instructions, modes and troubleshooting](https://github.com/trbouma/smartthing#smartthing)

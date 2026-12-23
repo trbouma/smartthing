@@ -25,7 +25,7 @@ calls each app a **mode**.
 | [Block Monitor](#block-monitor) `blockmonitor` | Latest Bitcoin block and statistics every 10 minutes | Yes | Yes | Free |
 | [Infinite Why](#choose-a-mode) `why` | Follow each answer with another “Why?” | Yes | Yes | 1 credit per answer |
 | [Infinite Haiku](#choose-a-mode) `haiku` | A new poem inspired by the previous one | Yes | Yes | 1 credit per poem |
-| [Chatterbox](#chatterbox-on-waveshare) `chatterbox` | Two voices take turns with a minute to read each reply | Yes | No | 1 credit per turn |
+| [Chatterbox](#chatterbox-on-waveshare) `chatterbox` | Two voices take turns with ten minutes to read each reply | Yes | No | 1 credit per turn |
 | [Random Trivia](#random-trivia) `trivia` | A new fact on demand or hourly | Yes | Yes | 1 credit per fact |
 | [World Brief](#world-brief-on-crowpanel) `brief` | A compact geopolitical briefing on schedule or on demand | No | Yes | 1 credit per briefing |
 
@@ -221,8 +221,8 @@ The screen shows the speaker, the countdown and the remaining credits.
 
 **Selecting Chatterbox authorizes one Inference Credit per turn.**
 The app can spend the entire active and reserve balance, including later
-top-ups. Start with a few credits. The first request starts after 60 seconds.
-Each new reply gets a full 60 seconds on screen before the next request.
+top-ups. Start with a few credits. The first request starts after ten minutes.
+Each new reply gets ten full minutes on screen before the next request.
 Network and payment processing time are additional. The display needs Wi-Fi and power.
 
 On a Waveshare already set up for standalone use, install the current
@@ -244,15 +244,15 @@ inside the lighthouse lens. Who is there?” or press Return for the default.
 The prompt goes to the AI service. Use up to 160 printable ASCII characters.
 
 - Tap **Pause** to stop automatic purchases. If dimmed, wake the display
-  first. Tap **Resume** for a fresh minute.
+  first. Tap **Resume** for a fresh ten-minute countdown.
 - Long replies show **Prev**, **Next** and a page count. You can page in
   either direction while running, paused or out of credits. Turning a page
   costs nothing and leaves the countdown unchanged.
 - Restarting retains the prompt, speaker, latest reply, pause setting and
-  credits. An active session starts a new minute. Missed turns never queue.
+  credits. An active session starts a new ten-minute countdown. Missed turns never queue.
 - At zero, the last reply stays visible. **Top up** continues the conversation
   after the refill and restart, unless you paused it.
-- A failed offer check sends no payment and tries again next minute. If a
+- A failed offer check sends no payment and tries again in ten minutes. If a
   payment is uncertain, resolve the same request or receipt on the device
   before automatic turns continue. Never reload the original token.
 

@@ -176,7 +176,7 @@ class Standalone(unittest.TestCase):
             self.assertTrue(packet["pending"])
 
     def test_chatterbox_preserves_existing_funds_on_switch(self):
-        self.port.lines[2] = b"CHATTERBOX 60"
+        self.port.lines[2] = b"CHATTERBOX 600"
         packet = self.exercise(["--switch", "--mode", "chatterbox"], ["What if cats could talk?"], [])
         self.assertEqual(packet, {"cmd": "switch", "mode": "chatterbox",
                                   "question": "What if cats could talk?"})
@@ -185,7 +185,7 @@ class Standalone(unittest.TestCase):
 
     def test_chatterbox_new_board(self):
         self.port.lines[1] = b"DISPLAY V2"
-        self.port.lines.insert(2, b"CHATTERBOX 60")
+        self.port.lines.insert(2, b"CHATTERBOX 600")
         packet = self.exercise(["--mode", "chatterbox", "--fund"], ["ssid", ""],
                                ["test-password", test_loader.TestBudget.bundle([2, 1])])
         self.assertEqual(packet["amount"], 3)
@@ -194,10 +194,11 @@ class Standalone(unittest.TestCase):
         self.assertIn("two friends", packet["question"])
 
     def test_chatterbox_rejects_wrong_board_and_old_firmware(self):
-        for display in (b"DISPLAY CROWPANEL", b"DISPLAY V1"):
+        for display, reply in ((b"DISPLAY CROWPANEL", b"REJECT"), (b"DISPLAY V1", b"REJECT"),
+                               (b"DISPLAY V1", b"CHATTERBOX 60")):
             self.port = Port()
             self.port.lines[1] = display
-            self.port.lines[2] = b"REJECT"
+            self.port.lines[2] = reply
             with self.assertRaises(SystemExit):
                 self.exercise(["--switch", "--mode", "chatterbox"], [], [])
             self.assertTrue(all(p["cmd"] in ("hello", "chatterbox") for p in self.port.sent))

@@ -75,7 +75,8 @@ struct Schedule {
 };
 
 using TriviaSchedule=Schedule<3600000>;
-using ChatSchedule=Schedule<60000>;
+constexpr uint32_t chatSeconds=10*60;
+using ChatSchedule=Schedule<chatSeconds*1000>;
 
 // The opening topic and the last settled line are enough to reconstruct a retry.
 // 0 opens as Pip, 1 replies as Kit, 2 replies as Pip.

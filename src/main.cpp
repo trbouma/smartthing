@@ -127,7 +127,7 @@ String funds() {
   panel::countdownSeconds=nextTurnSeconds();
   panel::refillLink=canRefill();
   panel::breakdown="Active "+String(balance)+"  Reserve "+String(reserve());
-  return String(balance+reserve())+(balance+reserve()==1?" credit left":" credits left")+(chatter && balance?(chat.paused?" / paused":" / 1/min"):hourly && balance?" / 1 per hr":"");
+  return String(balance+reserve())+(balance+reserve()==1?" credit left":" credits left")+(chatter && balance?(chat.paused?" / paused":" / 1 per 10m"):hourly && balance?" / 1 per hr":"");
 }
 
 String utcStamp(time_t stamp,const char *format) {
@@ -396,7 +396,7 @@ void load(char *data) {
     return;
   }
   if (supportsChat && d["cmd"]=="chatterbox") {
-    Serial.println("CHATTERBOX 60");
+    Serial.printf("CHATTERBOX %u\n",unsigned(modes::chatSeconds));
     return;
   }
   if (d["cmd"]=="trivia") {
@@ -408,7 +408,11 @@ void load(char *data) {
     return;
   }
   if (d["cmd"]=="schedule") {
-    if (chatter) { Serial.println(chat.paused?"PAUSED":balance?"CHATTERBOX 60":"UNFUNDED"); return; }
+    if (chatter) {
+      if (chat.paused || !balance) Serial.println(chat.paused?"PAUSED":"UNFUNDED");
+      else Serial.printf("CHATTERBOX %u\n",unsigned(modes::chatSeconds));
+      return;
+    }
     Serial.println(monitor?"BLOCKMONITOR 600":world && standalone?"BRIEF 06 12 18":hourly && standalone && balance?"HOURLY":"MANUAL");
     return;
   }
@@ -608,7 +612,7 @@ void showChat(const String &notice) {
   const String &line=notice.length()?notice:(replied?answer:question);
   if (notice.length()) page=0;
   const String note=funds();
-  if (chat.awaitingDisplay && !chat.paused && balance) panel::countdownSeconds=60;
+  if (chat.awaitingDisplay && !chat.paused && balance) panel::countdownSeconds=modes::chatSeconds;
   draw(title,line,!balance?"Top up":chat.paused?"Resume":"Pause",note,false,nullptr,false,page);
   if (panel::healthy()) chat.displayed(millis());
 #endif
@@ -719,7 +723,7 @@ void check(bool paid) {
       !(world ? gateway::briefing(retry,session,token,balance,required,plan,current,edition,cutoff)
               : gateway::quote(body,early,balance,current,session,token,required,plan)) ||
       ((retry || stage==Stage::Review) && current!=offer)) {
-    if (chatter && !retry) return showChat("Wi-Fi or offer unavailable. No payment sent. Trying again next minute.");
+    if (chatter && !retry) return showChat("Wi-Fi or offer unavailable. No payment sent. Retry in 10 minutes.");
     if (world && !retry) return showBrief("No purchase. Check time, Wi-Fi or report availability.");
     stage=retry?Stage::Retry:Stage::Ready;
     panel::refillLink=canRefill();
@@ -752,7 +756,7 @@ void check(bool paid) {
   String batch;
   if (batchMask && (!batch.reserve(plan.length) || !tender::join(plan,session,token,batch))) {
     stage=retry?Stage::Retry:Stage::Ready;
-    if (chatter && !retry) return showChat("Memory low. No payment sent. Trying again next minute.");
+    if (chatter && !retry) return showChat("Memory low. No payment sent. Retry in 10 minutes.");
     return draw("Memory low","No payment sent. Restart this board before retrying.",
                 retry?"Retry same request":"Check offer");
   }

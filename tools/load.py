@@ -85,6 +85,8 @@ def exchange(port, message, expected):
         line = port.readline(200).strip()
         if line == expected:
             return
+        if message.get("cmd") == "chatterbox" and line.startswith(b"CHATTERBOX "):
+            raise SystemExit("Unexpected Chatterbox interval.")
         if line == b"REJECT":
             raise SystemExit(
                 "Device refused configuration. Finish any pending purchase first."
@@ -323,10 +325,10 @@ def main():
             if display not in TARGETS["waveshare"]:
                 raise SystemExit("Chatterbox requires Waveshare firmware.")
             try:
-                exchange(port, {"cmd": "chatterbox"}, b"CHATTERBOX 60")
+                exchange(port, {"cmd": "chatterbox"}, b"CHATTERBOX 600")
             except SystemExit as error:
-                raise SystemExit("Chatterbox unavailable. Check the Waveshare firmware and port.") from error
-            print("Chatterbox waits 60 seconds after displaying each reply and spends 1 Inference Credit per turn "
+                raise SystemExit("Ten-minute Chatterbox unavailable. Check the port and update the Waveshare firmware.") from error
+            print("Chatterbox waits 10 minutes after displaying each reply and spends 1 Inference Credit per turn "
                   "until empty, including after restart or top-up. Tap Pause to stop.")
         if selected == "blockmonitor":
             try:
@@ -372,7 +374,7 @@ def main():
                 switch["hourly"] = True
             exchange(port, switch, b"LOADED")
             if selected == "chatterbox":
-                print("Chatterbox saved. First turn in one minute when funded.")
+                print("Chatterbox saved. First turn in 10 minutes when funded.")
                 return
             if selected == "blockmonitor":
                 print("Block Monitor saved. Updates start automatically.")
