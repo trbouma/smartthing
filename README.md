@@ -219,6 +219,47 @@ its saved mode before switching. No partition changes are required.
 
 ## Chatterbox
 
+### Optional Float on CrowPanel
+
+The Float lets one visitor collect one Clear Brazil Inference Credit for
+each new paid reply. It is off by default. With the matching firmware and
+OakGate Wallet 0.9 service and Android app, try a budget of one giveaway
+on a standalone CrowPanel with at least three disposable credits.
+
+```sh
+poetry run python tools/load.py --target crowpanel --switch --mode chatterbox --float-budget 1 --float-floor 1
+```
+
+Use `--standalone` in place of `--switch` on an empty board, then top up.
+Each configuration sets a **new** allowance of 1–1,000 giveaways. The
+floor defaults to one active credit and limits giveaways only. Ordinary
+inference can still run the operating balance down to zero. Top-ups never
+raise the allowance. **MENU** shows the operating funds, separate float or
+held credit, and remaining giveaway budget.
+
+1. Wait for a paid response and **EXIT Collect 1**. With three starting
+   credits, one buys the reply, one stays active and one is set aside.
+2. On the phone choose **Receive → Receive via Bluetooth**. Press **EXIT**
+   on the panel, then **Connect to SmartThing** on the phone.
+3. Compare all 16 characters, tap **Codes match · Receive** and press
+   **OK** on the panel. Press **EXIT** before approval to cancel.
+4. Close the phone sheet and wait for the wallet to confirm one credit.
+   The panel restarts after Bluetooth. **EXIT** checks delivery or resumes
+   with the original wallet. It also checks before its next scheduled turn.
+
+**Split pending** locks purchases and top-ups. Restore Wi-Fi and press
+**OK** to retry the identical split within Clear’s 24-hour recovery window.
+Keep the saved state if unresolved. Never erase or reload it. **Held** means
+the note may already have left the device. Retry collection in the same
+wallet. The panel cannot give that note to someone else.
+
+Switching without a budget disables the Float and puts an unclaimed note
+back into operating funds if there is room. Finish unresolved deliveries or
+splits first. Older firmware cannot open a Float session. Switch out of it
+before downgrading. The physical Bluetooth handoff still needs testing.
+
+### Running the conversation
+
 Give Pip and Kit a topic. Pip opens with a question and Kit replies.
 The two take turns, using the original prompt and the most recent reply.
 The screen shows the speaker, the countdown and the remaining credits.

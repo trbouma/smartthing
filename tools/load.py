@@ -89,7 +89,7 @@ def exchange(port, message, expected):
             raise SystemExit("Unexpected Chatterbox interval.")
         if line == b"REJECT":
             raise SystemExit(
-                "Device refused configuration. Finish any pending purchase first."
+                "Device refused configuration. Finish any pending purchase, split or delivery first."
             )
     raise SystemExit("No acknowledgement. Check the display and USB connection.")
 
@@ -281,7 +281,16 @@ def main():
         "--timezone", choices=("America/Toronto", "UTC"),
         help="World Brief schedule zone (default America/Toronto).",
     )
+    parser.add_argument("--float-budget", type=int, help="New total giveaway allowance, 1–1000 credits")
+    parser.add_argument("--float-floor", type=int, help="Minimum active credits after a split (default 1)")
     args = parser.parse_args()
+    policy = {}
+    if args.float_budget is not None or args.float_floor is not None:
+        floor = args.float_floor if args.float_floor is not None else 1
+        if (args.target != "crowpanel" or args.mode != "chatterbox" or
+                not 1 <= (args.float_budget or 0) <= 1000 or not 1 <= floor <= 1000):
+            parser.error("Float requires --target crowpanel --mode chatterbox and a budget and floor of 1–1000")
+        policy = {"float": {"left": args.float_budget, "floor": floor}}
     if args.mode == "chatterbox" and (args.resume or not (args.switch or args.standalone)):
         parser.error("Chatterbox requires --standalone or --switch, outside journal recovery")
     if args.mode == "blockmonitor" and (args.fund or args.resume or not (args.standalone or args.switch)):
@@ -321,6 +330,10 @@ def main():
         exchange(port, {"cmd": "hello"}, b"SMARTTHING/3")
         display = port.readline().strip()
         verify_display(display, args.target)
+        if policy:
+            exchange(port, {"cmd": "float_probe"}, b"FLOAT 1")
+            print(f"New giveaway budget {args.float_budget}. Offer one credit per paid reply. "
+                  f"Keep at least {floor} active at split time. Clear Brazil creates both tokens.")
         if selected == "chatterbox":
             try:
                 exchange(port, {"cmd": "chatterbox"}, b"CHATTERBOX 600")
@@ -370,6 +383,7 @@ def main():
                 switch["timezone"] = zone
             if args.hourly:
                 switch["hourly"] = True
+            switch.update(policy)
             exchange(port, switch, b"LOADED")
             if selected == "chatterbox":
                 print("Chatterbox saved. First turn in 10 minutes when funded.")
@@ -463,7 +477,7 @@ def main():
         if args.hourly:
             packet["hourly"] = True
         if args.standalone:
-            packet.update(standalone=True, slot=slot)
+            packet.update(standalone=True, slot=slot, **policy)
             if journal:
                 if token_amount(s["token"]) != s["amount"]:
                     raise SystemExit(

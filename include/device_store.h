@@ -62,6 +62,19 @@ class Store {
     plain=(const char*)data.data();
     return plain.length()==n-overhead;
   }
+  // Older firmware must refuse a session with a locked split or a held note.
+  bool encode(const JsonDocument &session,String &plain) {
+    if (session.overflowed()) return false;
+#ifdef SMARTTHING_CROWPANEL
+    if (!session["float"].isUnbound()) {
+      JsonDocument envelope;
+      envelope["version"]=4;
+      if (!envelope["session"].set(session) || envelope.overflowed()) return false;
+      return serializeJson(envelope,plain)==measureJson(envelope);
+    }
+#endif
+    return serializeJson(session,plain)==measureJson(session);
+  }
  public:
   bool begin(JsonDocument &session) {
     if (nvs_flash_init_partition("smart")!=ESP_OK ||
@@ -82,7 +95,16 @@ class Store {
       return save(session);
     }
     String plain;
-    return exists==ESP_OK && read(plain) && !deserializeJson(session,plain) &&
+    if (exists!=ESP_OK || !read(plain) || deserializeJson(session,plain) ||
+        !session["float"].isUnbound()) return false;
+#ifdef SMARTTHING_CROWPANEL
+    if (session["version"]==4) {
+      JsonDocument nested;
+      if (!nested.set(session["session"]) || nested.overflowed() || !nested["float"].is<JsonObject>()) return false;
+      session=std::move(nested);
+    }
+#endif
+    return
            (session["version"]==1 || session["version"]==2 || session["version"]==3) && !session.overflowed();
   }
   // Preserve the previous authenticated ciphertext before changing session.
@@ -90,7 +112,7 @@ class Store {
   bool archivePending(const JsonDocument &session) {
     String current,expected;
     if (session["phase"]!="pending" || session.overflowed() ||
-        serializeJson(session,expected)!=measureJson(session) ||
+        !encode(session,expected) ||
         !read(current) || current!=expected) return false;
     size_t n=0;
     if (nvs_get_blob(handle,"session",nullptr,&n)!=ESP_OK || n>maxSize || n<=overhead) return false;
@@ -107,8 +129,9 @@ class Store {
   bool save(const JsonDocument &session) {
     if (session.overflowed()) return false;
     String plain,check;
-    size_t len=measureJson(session);
-    if (!len || len+overhead>maxSize || serializeJson(session,plain)!=len) return false;
+    if (!encode(session,plain)) return false;
+    size_t len=plain.length();
+    if (!len || len+overhead>maxSize) return false;
     std::vector<uint8_t> blob(len+overhead);
     return crypt(true,blob.data(),(uint8_t*)plain.c_str(),len) &&
       nvs_set_blob(handle,"session",blob.data(),blob.size())==ESP_OK &&

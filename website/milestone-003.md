@@ -4,13 +4,13 @@ description: A display could buy its own AI replies and give a nearby visitor on
 
 # 003 — The Float: Autonomous Value Distribution by Funded Things
 
-**23 December 2026 · Proposed experiment**
+**23 December 2026 · Opt-in CrowPanel pilot**
 
 Imagine a little e-paper display in a library. Two characters, Pip and
 Kit, are debating whether to answer a ringing telephone on the Moon.
 Every ten minutes or so, one of them has something new to say.
 
-Below the conversation is an invitation. **Take one credit. Ask your own question.**
+Above the conversation is an invitation. **Take one credit. Ask your own question.**
 
 You open OakGate, compare the code on your phone with the one on the
 display and accept the credit over Bluetooth. Once your wallet confirms
@@ -26,17 +26,17 @@ away, separate from the money it uses to keep the conversation going.
 <div class="steps" markdown>
 <div markdown>
 
-### 01 &nbsp; Make change
+### 01 &nbsp; Buy a reply
 
-The display starts with **123 credits**. It asks the mint for one credit
-to hand out and keeps 122 for itself. It still holds all 123.
+The display starts with **123 credits**. A new reply costs one credit.
+The service returns **122 credits** in change.
 
 </div>
 <div markdown>
 
-### 02 &nbsp; Buy a reply
+### 02 &nbsp; Make change
 
-Chatterbox spends one operating credit on a new reply. The display now
+Clear Brazil splits that change at no charge. The display now
 holds **121 operating credits** and **one giveaway credit**.
 
 </div>
@@ -63,11 +63,12 @@ Wi-Fi. The phone still needs a connection to confirm the credit with
 the mint. If confirmation is interrupted, the display sets that credit
 aside until it knows what happened.
 
-!!! note "What works today"
-    A phone can already top up a SmartThing over Bluetooth, and the
-    device can buy answers over Wi-Fi. Giving a credit back to a phone
-    is proposed. CrowPanel hardware tests are still ahead.
+!!! note "Pilot status"
+    The CrowPanel firmware and OakGate Android wallet now include this
+    optional feature. The first physical handoff still needs testing.
+    Look for **EXIT Collect 1** on the display and **Receive via Bluetooth**
+    in OakGate. Compare the codes before confirming on both devices.
 
-[How Clear could make change](https://trbouma.github.io/clear/token-splitting/) ·
+[How Clear makes change](https://trbouma.github.io/clear/token-splitting/) ·
 [Read the design for 003](https://github.com/trbouma/smartthing/blob/main/docs/003-the-float.md) ·
 [Explore Funded Things](milestone-001.md)

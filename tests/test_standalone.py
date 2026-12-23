@@ -206,6 +206,17 @@ class Standalone(unittest.TestCase):
         packet = self.exercise([*args, "--switch"], ["Moon"], [])
         self.assertEqual(packet, {"cmd":"switch", "mode":"chatterbox", "question":"Moon"})
 
+    def test_float_requires_opt_in_and_capable_crowpanel(self):
+        args = ["--target", "crowpanel", "--mode", "chatterbox", "--float-budget", "3", "--float-floor", "2"]
+        self.port.lines[1:3] = [b"DISPLAY CROWPANEL", b"FLOAT 1", b"CHATTERBOX 600"]
+        packet = self.exercise([*args, "--switch"], ["Moon"], [])
+        self.assertEqual(packet["float"], {"left": 3, "floor": 2})
+        self.port = Port()
+        self.port.lines[1:3] = [b"DISPLAY CROWPANEL", b"REJECT"]
+        with self.assertRaises(SystemExit):
+            self.exercise([*args, "--switch"], [], [])
+        self.assertEqual([m["cmd"] for m in self.port.sent], ["hello", "float_probe"])
+
     def test_chatterbox_wrong_target(self):
         with self.assertRaises(SystemExit):
             self.exercise(["--target", "crowpanel", "--switch", "--mode", "chatterbox"], [], [])

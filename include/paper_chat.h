@@ -6,6 +6,7 @@
 
 namespace panel {
 int paperPages=1;
+String floatLabel;
 
 void chatLabel(int x,int baseline,const GFXfont &font,const String &text,
                bool centered=false,bool inverted=false) {
@@ -60,7 +61,10 @@ void paperChat(const String &speaker,const String &text,int &page,const String &
   epd.fillScreen(GxEPD_WHITE);
   if (hasCountdown()) paintCountdown();
   else label(18,15,2,!funded?"Empty":paused?"Paused":"Ready");
-  chatLabel(396,31,FreeSansBold12pt7b,"CHATTERBOX",true);
+  if (floatLabel.length()) {
+    chatLabel(287,30,FreeSansBold9pt7b,"CHATTERBOX",true);
+    chatLabel(500,30,FreeSansBold9pt7b,floatLabel,true);
+  } else chatLabel(396,31,FreeSansBold12pt7b,"CHATTERBOX",true);
   chatLabel(708,29,FreeSansBold9pt7b,"MENU  Top up",true);
   epd.drawFastHLine(18,45,756,GxEPD_BLACK);
   portrait(speaker);

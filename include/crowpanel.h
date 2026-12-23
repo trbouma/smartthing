@@ -133,12 +133,16 @@ void blockScreen(const blockmonitor::Block &b,const String &mined,const String &
   present();
 }
 
+String floatStatus;
 void drawFunds(int balance,int reserve,size_t count,size_t slots,bool room) {
   frame("Credits",room?"Receive via Bluetooth":"Back",room?"Clear Brazil":"Reserve full");
   label(18,70,3,"Active   "+String(balance));
   label(18,115,3,"Reserve  "+String(reserve));
   label(18,166,2,String(count)+" / "+String(slots)+" reserve tokens");
-  label(445,94,4,"Total "+String(balance+reserve));
+  if (floatStatus.length()) {
+    label(416,87,3,"Operating "+String(balance+reserve));
+    label(416,143,2,floatStatus);
+  } else label(445,94,4,"Total "+String(balance+reserve));
   present();
 }
 

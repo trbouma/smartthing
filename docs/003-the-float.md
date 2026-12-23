@@ -1,8 +1,8 @@
 # 003 — The Float: Autonomous Value Distribution by Funded Things
 
-**23 December 2026 · Design proposal · CrowPanel Chatterbox as the first example**
+**23 December 2026 · Opt-in firmware and wallet pilot · CrowPanel Chatterbox as the first example**
 
-[Visitor overview](../website/milestone-003.md) · [001 — Funded Things](001-funded-things.md) · [002 — Application Architecture](002-smartthing-application-architecture.md) · [Clear split proposal](https://github.com/trbouma/clear/blob/main/docs/MINT-ASSISTED-TOKEN-SPLITTING.md)
+[Visitor overview](../website/milestone-003.md) · [001 — Funded Things](001-funded-things.md) · [002 — Application Architecture](002-smartthing-application-architecture.md) · [Clear mint-assisted split](https://github.com/trbouma/clear/blob/main/docs/MINT-ASSISTED-TOKEN-SPLITTING.md)
 
 ## A till with a small supply of change
 
@@ -11,17 +11,43 @@ change. A Funded Thing could keep a few small bearer tokens for much the
 same reason. It could give a visitor one credit immediately without
 exposing its operating balance or waiting for the mint to make change.
 
-The first proposed use is a CrowPanel running Chatterbox. A sponsor
+The first use is a CrowPanel running Chatterbox. A sponsor
 funds the display with Clear Brazil Inference Credits. Every time Pip or
 Kit produces a new paid reply, the device may offer **one credit to one
 nearby phone**. A visitor could use that credit to buy their own answer
 from a service that accepts it.
 
-Today the firmware supports inbound Bluetooth top-ups, paid turns over
-Wi-Fi and recovery of payment change. CrowPanel hardware validation is
-pending. Outbound delivery, OakGate reception from SmartThing, the float
-and the proposed Clear split endpoint remain future work. Existing
-Chatterbox sessions keep their current spending behaviour.
+The CrowPanel and OakGate Wallet 0.9 implementations are ready for a
+physical pilot. The [setup guide](../README.md#optional-float-on-crowpanel)
+covers both devices. Existing sessions keep their previous behaviour.
+
+## Pilot implementation
+
+A successful Chatterbox settlement saves the answer and change first.
+The panel checks Clear Brazil’s zero-fee split capability and journals
+the exact active input with a separate random retry key. It verifies the
+pinned mint, CMU, full keyset, amounts and disjoint proofs, then saves
+both outputs together. Only after the reply is on screen can the visitor
+open collection. The post-settlement purchase key identifies that turn.
+A reboot can restore its outstanding offer. Only a new settlement can
+prepare another one. A pending split requires an explicit retry within
+24 hours. An unavailable capability skips preparation.
+
+The encrypted version 4 session wraps the original payment journal.
+Existing sessions retain their old encoding. One note at most sits outside
+the operating pool. The sponsor sets a new budget and minimum active
+balance through the loader. The amount is fixed at one credit. The minimum
+applies to giveaways, while the ordinary conversation can run until empty.
+
+The phone supplies a wallet-bound public ticket. Both screens show a
+code derived from that ticket and the panel’s public key. Panel approval
+saves the encrypted delivery, original recipient and reduced budget before
+Bluetooth can return the envelope. A restart closes the radio session and
+restarts the reading interval. A held note can only be delivered again to
+that same ticket. OakGate verifies the envelope and redeems through Acorn.
+Only a positive HTTPS receipt for that exact packet clears the hold.
+A missed receipt leaves ordinary inference available and further giveaways
+blocked. A top-up never replenishes the giveaway budget.
 
 ## Two uses of one allowance
 
@@ -78,7 +104,7 @@ operating balance runs out, preserve the float and stop paid turns.
    outside the active and reserve pool used by Clear402. Exclude every
    held or quarantined proof from consolidation, refills and recovery.
 2. **Offer.** Bind one available token to the saved turn identifier.
-   The proposed screen shows **Collect 1 credit**. A visitor chooses
+   The screen shows **EXIT Collect 1**. A visitor chooses
    **Receive via Bluetooth** in OakGate. Serialize collection with purchases,
    incoming top-ups and other transfers. Only one phone may claim the slot.
 3. **Match.** Show a short verification code on both screens. Require a

@@ -6,6 +6,9 @@
 #include "mint_state.h"
 #include "modes.h"
 #include "nearby.h"
+#ifdef SMARTTHING_CROWPANEL
+#include "float_transfer.h"
+#endif
 #include "reserves.h"
 #include <esp_sntp.h>
 #include <atomic>
@@ -104,15 +107,24 @@ bool uniqueRefill(const char *candidate,int amount) {
   if (balance && !device::validToken(token,balance,&held)) return false;
   for (auto item:reserves::list(session))
     if (!device::validToken(item["token"],item["amount"],&held)) return false;
+#ifdef SMARTTHING_CROWPANEL
+  if (giveaway::available(session) && !device::validToken(session["float"]["note"],1,&held)) return false;
+#endif
   return device::validToken(candidate,amount,&held);
 }
 bool canRefill() {
+#ifdef SMARTTHING_CROWPANEL
+  if (giveaway::pending(session)) return false;
+#endif
   return refill::available(standalone,stage==Stage::Ready || stage==Stage::Done);
 }
 
 uint32_t nextTurnSeconds() {
   if (!standalone || !storageReady || balance<=0 ||
       (stage!=Stage::Ready && stage!=Stage::Done)) return 0;
+#ifdef SMARTTHING_CROWPANEL
+  if (giveaway::pending(session)) return 0;
+#endif
   if (chatter && !chat.paused) return chat.timer.secondsLeft(millis());
   return trivia && hourly?triviaSchedule.secondsLeft(millis()):0;
 }
@@ -233,6 +245,9 @@ bool restore() {
   if (!reserves::restore(session,balance,[&](const char *value,int amount) {
     return device::validToken(value,amount,&held);
   })) return false;
+#ifdef SMARTTHING_CROWPANEL
+  if (!giveaway::restore(session,held)) return false;
+#endif
   if (!tender::restore(session,batchMask)) return false;
   tenderAmount=balance; // An early receipt can only represent a single credit.
   panel::standaloneHeader=standalone=true;
@@ -357,9 +372,42 @@ void recoverBatch(const JsonDocument &command) {
   ESP.restart();
 }
 
+#ifdef SMARTTHING_CROWPANEL
+bool configureFloat(const JsonDocument &d) {
+  // A switch ends the previous budget. Return an undisclosed note to
+  // operating funds in the same checkpoint or refuse the switch.
+  if (giveaway::available(session)) {
+    String note=session["float"]["note"].as<String>();
+    if (!device::validToken(note.c_str(),1)) return false;
+    if (!balance) {
+      balance=1;
+      strlcpy(token,note.c_str(),sizeof(token));
+      key=device::randomId();
+    } else if (!reserves::append(session,note.c_str(),1)) return false;
+  }
+  session.remove("float");
+  if (!d["float"].isUnbound()) {
+    session["float"]["left"]=d["float"]["left"];
+    session["float"]["floor"]=d["float"]["floor"];
+  }
+  return !session.overflowed();
+}
+#endif
+
 void load(char *data) {
   JsonDocument d;
   if (deserializeJson(d,data)) return;
+  if (!d["float"].isUnbound() && !supportsBrief) { Serial.println("REJECT"); return; }
+#ifdef SMARTTHING_CROWPANEL
+  if (d["cmd"]=="float_probe") { Serial.println("FLOAT 1"); return; }
+  if (!d["float"].isUnbound() && (d["mode"]!="chatterbox" || !giveaway::configured(d["float"]) ||
+      d["float"]["left"]==0)) { Serial.println("REJECT"); return; }
+  if (((d["cmd"]=="switch" || d["cmd"]=="forget" || d["cmd"]=="load") &&
+       (giveaway::held(session) || giveaway::pending(session))) ||
+      ((d["cmd"]=="load" || d["cmd"]=="forget") && giveaway::available(session))) {
+    Serial.println("REJECT"); return;
+  }
+#endif
   if (d["cmd"]=="recover_check" || d["cmd"]=="recover_apply") return recoverBatch(d);
   if (d["cmd"]=="hello") {
     Serial.println("SMARTTHING/3");
@@ -428,6 +476,13 @@ void load(char *data) {
         !plain(seed,160) || strcasestr(seed,"cashu") || !*seed) {
       Serial.println("REJECT"); return;
     }
+#ifdef SMARTTHING_CROWPANEL
+    if (!configureFloat(d)) {
+      Serial.println("REJECT");
+      if (session.overflowed()) rejectStorage();
+      return;
+    }
+#endif
     selectMode(d.as<JsonVariantConst>());
     question=seed;
     answer=change=ticket=offer="";
@@ -467,7 +522,11 @@ void load(char *data) {
   if (d["cmd"]=="slot") {
     if (!storageReady || !displayReady || stage==Stage::Blocked) Serial.println("REJECT");
     else {
-      Serial.print(balance?"BUSY ":"SLOT ");
+      bool busy=balance>0;
+#ifdef SMARTTHING_CROWPANEL
+    busy=busy || giveaway::available(session) || giveaway::pending(session);
+#endif
+    Serial.print(busy?"BUSY ":"SLOT ");
       Serial.println(session["slot"].as<const char*>());
     }
     return;
@@ -523,6 +582,9 @@ void load(char *data) {
   answer=change=ticket="";
   makeBody();
   if (standalone) {
+#ifdef SMARTTHING_CROWPANEL
+    if (!configureFloat(d)) { Serial.println("REJECT"); return rejectStorage(); }
+#endif
     session["ssid"]=String(ssid);
     session["password"]=String(pass);
     session["slot"]=device::randomId();
@@ -606,6 +668,10 @@ void showChat(const String &notice) {
   const String note=funds();
   if (chat.awaitingDisplay && !chat.paused && balance) panel::countdownSeconds=modes::chatSeconds;
 #ifdef SMARTTHING_CROWPANEL
+  if (giveaway::pending(session))
+    return draw("Split pending","Operating credits locked. Retry the same split within 24 hours. Check Wi-Fi.","Retry split");
+  panel::floatLabel=giveaway::held(session)?"EXIT  Check delivery":
+    giveaway::offered(session)?"EXIT  Collect 1":"";
   panel::paperChat(notice.length()?"Status":replied?chat.lastSpeaker():"Topic",line,page,
                    !balance?"Top up":chat.paused?"Resume":"Pause",note,chat.paused,balance>0);
 #else
@@ -630,6 +696,79 @@ void showAnswer() {
        poemFits?lines:nullptr,true);
   reviewTime=millis();
 }
+
+#ifdef SMARTTHING_CROWPANEL
+void prepareFloat() {
+  auto result=giveaway::prepare(session,store);
+  if (result==giveaway::Result::Storage) return rejectStorage();
+  if (result==giveaway::Result::Saved) {
+    balance=session["amount"];
+    strlcpy(token,session["token"].as<const char*>(),sizeof(token));
+  }
+  showAnswer();
+}
+
+void endCollection(const String &message) {
+  draw("Collection",message);
+  delay(2500);
+  ESP.restart();
+}
+
+void beginCollection() {
+  if (!giveaway::held(session) && !giveaway::offered(session)) return;
+  panel::refillLink=false;
+  panel::countdownSeconds=0;
+  if (giveaway::held(session)) {
+    draw("Delivery","Checking OakGate for a confirmed wallet credit.");
+    if (giveaway::confirmed(session)) {
+      giveaway::delivered(session);
+      if (!store.save(session)) return rejectStorage();
+      draw("Credit received","OakGate confirmed delivery of one credit.");
+      delay(1800);
+      return showChat();
+    }
+  }
+  draw("Collect 1 credit","OakGate > Receive via Bluetooth. Keep both screens open.","","EXIT  Cancel");
+  if (!panel::healthy()) return;
+  WiFi.mode(WIFI_OFF);
+  if (!giveaway::begin(session)) endCollection("Bluetooth unavailable.");
+}
+void collect() {
+  namespace g=giveaway;
+  auto action=panel::input().action;
+  if (g::published) {
+    if ((g::readOnce && millis()-g::started>6000) || millis()-g::started>90000)
+      endCollection("Delivery held. Use EXIT to check OakGate or resume with the same wallet.");
+    return;
+  }
+  if (action==Action::Back || g::invalid || millis()-g::started>120000)
+    return endCollection("Collection closed. No new credit released.");
+  if (!g::ready) return;
+  auto recipient=g::hex(g::target,81);
+  if (!g::matching) {
+    if (g::held(session) && session["float"]["recipient"]!=recipient.c_str())
+      return endCollection("Only the original OakGate ticket can resume this delivery.");
+    auto binding=g::binding();
+    String code=nearby::fingerprint((const uint8_t*)binding.data(),binding.size(),8);
+    if (code.length()!=16) return endCollection("Invalid ticket.");
+    draw("Check OakGate",code+"   Match all 16 characters before releasing one Inference Credit.",
+         "Give 1 credit","EXIT  Cancel");
+    g::matching=true;
+    return;
+  }
+  if (action!=Action::Primary || !panel::healthy()) return;
+  if (!g::held(session)) {
+    if (!g::seal(session["float"]["note"])) return endCollection("Invalid ticket.");
+    if (!g::reserve(session,recipient,g::hex(g::packet,g::length)) || !store.save(session)) {
+      storageReady=false;
+      return endCollection("Storage error. Restarting without sending.");
+    }
+  }
+  g::started=millis();
+  g::published=true;
+  draw("Delivery held","Keep OakGate open. Only wallet confirmation completes delivery.");
+}
+#endif
 
 void settleLocal() {
   // Keep the last durable pending request until the replacement is verified.
@@ -661,6 +800,10 @@ void settleLocal() {
   makeBody();
   if (!checkpoint("answer")) return rejectStorage();
   page=0;
+#ifdef SMARTTHING_CROWPANEL
+  if (chatter && (tenderAmount>1 || giveaway::available(session)) &&
+      giveaway::eligible(session)) return prepareFloat();
+#endif
   showAnswer();
 }
 
@@ -814,6 +957,13 @@ void showFunds() {
   showingFunds=true;
   fundsTime=millis();
   panel::refillLink=false;
+#ifdef SMARTTHING_CROWPANEL
+  panel::floatStatus="";
+  if (session["float"].is<JsonObject>()) {
+    panel::floatStatus=giveaway::held(session)?"Held 1":giveaway::available(session)?"Float 1":"Float 0";
+    panel::floatStatus+=" / budget "+String(session["float"]["left"].as<int>());
+  }
+#endif
   panel::drawFunds(balance,reserve(),reserves::list(session).size(),reserves::slots,room());
 }
 
@@ -896,6 +1046,14 @@ void loop() {
     storageReady=false;
     stage=Stage::Blocked;
   }
+#ifdef SMARTTHING_CROWPANEL
+  if (giveaway::active) {
+    if (!displayReady) ESP.restart();
+    collect();
+    delay(20);
+    return;
+  }
+#endif
   if (nearby::active) { receiveNearby(); delay(20); return; }
   usb();
   if (!displayReady) { delay(50); return; }
@@ -924,6 +1082,14 @@ void loop() {
     return;
   }
   if (chatter && standalone && storageReady && (stage==Stage::Ready || stage==Stage::Done)) {
+#ifdef SMARTTHING_CROWPANEL
+    if (giveaway::pending(session)) {
+      if (input.action==Action::Primary) return prepareFloat();
+      delay(20);
+      return;
+    }
+    if (input.action==Action::Back) return beginCollection();
+#endif
     if (!input.wakeOnly && input.action==Action::Header) return showFunds();
 #ifdef SMARTTHING_CROWPANEL
     // Unlike touch targets, physical keys still fire at either end of the reply.
@@ -944,7 +1110,15 @@ void loop() {
       if (!checkpoint(stage==Stage::Done?"answer":"ready")) return rejectStorage();
       return showChat();
     }
-    if (chat.due(millis(),balance)) return check(true);
+    if (chat.due(millis(),balance)) {
+#ifdef SMARTTHING_CROWPANEL
+      if (giveaway::held(session) && giveaway::confirmed(session)) {
+        giveaway::delivered(session);
+        if (!store.save(session)) return rejectStorage();
+      }
+#endif
+      return check(true);
+    }
     if (panel::hasCountdown()) panel::tickCountdown(nextTurnSeconds());
     delay(20);
     return;
