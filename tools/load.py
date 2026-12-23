@@ -141,11 +141,13 @@ def opening(mode):
         return "World Brief at 06:00, noon and 18:00. One Inference Credit per edition."
     if mode == "trivia":
         return random_topic()
-    label, default = (
-        ("Opening image", "The first snow of winter")
-        if mode == "haiku"
-        else ("Question", DEFAULT)
-    )
+    if mode == "chatterbox":
+        label = "Conversation prompt"
+        default = "What would two friends discover in a city where nobody sleeps?"
+    elif mode == "haiku":
+        label, default = "Opening image", "The first snow of winter"
+    else:
+        label, default = "Question", DEFAULT
     question = input(f"{label} [{default}]: ").strip() or default
     if (
         len(question) > 160
@@ -163,6 +165,7 @@ MODES = {
     "why": "Infinite Why",
     "haiku": "Infinite Haiku",
     "trivia": "Random Trivia",
+    "chatterbox": "Chatterbox",
     "brief": "World Brief",
     "blockmonitor": "Block Monitor",
 }
@@ -259,8 +262,8 @@ def main():
     )
     parser.add_argument(
         "--mode",
-        choices=("why", "haiku", "trivia", "brief", "blockmonitor"),
-        help="Start Infinite Why (default), Infinite Haiku, Random Trivia, Block Monitor or scheduled World Brief (CrowPanel only). Resume uses the saved mode.",
+        choices=tuple(MODES),
+        help="Start Infinite Why (default), Infinite Haiku, Random Trivia, Chatterbox (Waveshare only), Block Monitor or scheduled World Brief (CrowPanel only). Resume uses the saved mode.",
     )
     mode.add_argument(
         "--switch",
@@ -277,6 +280,8 @@ def main():
         help="World Brief schedule zone (default America/Toronto).",
     )
     args = parser.parse_args()
+    if args.mode == "chatterbox" and (args.resume or not (args.switch or args.standalone)):
+        parser.error("Chatterbox requires --standalone or --switch, outside journal recovery")
     if args.mode == "blockmonitor" and (args.fund or args.resume or not (args.standalone or args.switch)):
         parser.error("Block Monitor requires --standalone or --switch, without --fund or --resume")
     if args.timezone and args.mode != "brief":
@@ -295,7 +300,7 @@ def main():
             "Automatic trivia costs 1 credit per hour until the balance reaches zero."
         )
     if args.switch and not args.mode:
-        parser.error("--switch requires --mode why, haiku, trivia, brief or blockmonitor")
+        parser.error("--switch requires --mode")
     if args.mode and (args.wifi or args.forget):
         parser.error("--mode cannot be used with --wifi or --forget")
     selected = args.mode or "why"
@@ -314,6 +319,15 @@ def main():
         exchange(port, {"cmd": "hello"}, b"SMARTTHING/3")
         display = port.readline().strip()
         verify_display(display, args.target)
+        if selected == "chatterbox":
+            if display not in TARGETS["waveshare"]:
+                raise SystemExit("Chatterbox requires Waveshare firmware.")
+            try:
+                exchange(port, {"cmd": "chatterbox"}, b"CHATTERBOX 60")
+            except SystemExit as error:
+                raise SystemExit("Chatterbox unavailable. Check the Waveshare firmware and port.") from error
+            print("Chatterbox automatically spends 1 Inference Credit per minute "
+                  "until empty, including after restart or top-up. Tap Pause to stop.")
         if selected == "blockmonitor":
             try:
                 exchange(port, {"cmd": "blockmonitor"}, b"BLOCKMONITOR 600")
@@ -346,7 +360,7 @@ def main():
         if args.switch:
             if selected == "trivia":
                 exchange(port, {"cmd": "trivia"}, b"TRIVIA hourly")
-            elif selected not in ("brief", "blockmonitor"):
+            elif selected not in ("brief", "blockmonitor", "chatterbox"):
                 exchange(port, {"cmd": "modes"}, b"MODES why haiku")
             print(
                 "Starting a new chain replaces the last response. Your balance stays on the device."
@@ -357,6 +371,9 @@ def main():
             if args.hourly:
                 switch["hourly"] = True
             exchange(port, switch, b"LOADED")
+            if selected == "chatterbox":
+                print("Chatterbox saved. First turn in one minute when funded.")
+                return
             if selected == "blockmonitor":
                 print("Block Monitor saved. Updates start automatically.")
                 return

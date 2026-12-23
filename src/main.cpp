@@ -26,6 +26,13 @@ JsonDocument session;
 bool standalone=false,storageReady=false;
 bool haiku=false, trivia=false, hourly=false, poemFits=false;
 modes::TriviaSchedule triviaSchedule;
+bool chatter=false;
+modes::Conversation chat;
+#ifdef SMARTTHING_WAVESHARE
+constexpr bool supportsChat=true;
+#else
+constexpr bool supportsChat=false;
+#endif
 
 #ifdef SMARTTHING_CROWPANEL
 constexpr bool supportsBrief=true;
@@ -56,7 +63,7 @@ String nextBrief() {
   return String(brief::next(localClock()))+" "+(zone=="UTC"?"UTC":"Toronto");
 }
 bool validMode(JsonVariantConst d) {
-  return d["mode"]=="blockmonitor" || d["mode"]=="why" || d["mode"]=="haiku" || d["mode"]=="trivia" ||
+  return (supportsChat && d["mode"]=="chatterbox") || d["mode"]=="blockmonitor" || d["mode"]=="why" || d["mode"]=="haiku" || d["mode"]=="trivia" ||
     (supportsBrief && d["mode"]=="brief" && brief::supported(d["timezone"]));
 }
 void selectMode(JsonVariantConst config) {
@@ -77,15 +84,22 @@ void selectMode(JsonVariantConst config) {
     sntp_set_time_sync_notification_cb([](struct timeval *tv){ syncedAt.store(tv->tv_sec); });
     configTzTime(zone=="UTC"?"UTC0":brief::eastern,"time.cloudflare.com","pool.ntp.org");
   }
+  chatter=supportsChat && config["mode"]=="chatterbox";
+  chat={};
+  if (chatter) {
+    chat.topic=config["question"].as<const char*>();
+    chat.timer.start(millis());
+  }
   haiku=config["mode"]=="haiku";
   trivia=config["mode"]=="trivia";
   hourly=trivia && config["hourly"]==true;
   triviaSchedule.start(millis());
 }
 
-const char *modeTitle() { return monitor?"Block Monitor":world?"World Brief":trivia?"Random Trivia":haiku?"Infinite Haiku":"Infinite Why"; }
-const char *modeName() { return monitor?"blockmonitor":world?"brief":trivia?"trivia":haiku?"haiku":"why"; }
+const char *modeTitle() { return chatter?"Chatterbox":monitor?"Block Monitor":world?"World Brief":trivia?"Random Trivia":haiku?"Infinite Haiku":"Infinite Why"; }
+const char *modeName() { return chatter?"chatterbox":monitor?"blockmonitor":world?"brief":trivia?"trivia":haiku?"haiku":"why"; }
 void showAnswer();
+void showChat(const String &notice="");
 void pauseSession();
 
 int reserve() { return standalone ? reserves::total(session) : 0; }
@@ -103,17 +117,18 @@ bool canRefill() {
   return refill::available(standalone,stage==Stage::Ready || stage==Stage::Done);
 }
 
-uint32_t nextFactSeconds() {
-  if (!standalone || !trivia || !hourly || !storageReady || balance<=0 ||
+uint32_t nextTurnSeconds() {
+  if (!standalone || !storageReady || balance<=0 ||
       (stage!=Stage::Ready && stage!=Stage::Done)) return 0;
-  return triviaSchedule.secondsLeft(millis());
+  if (chatter && !chat.paused) return chat.timer.secondsLeft(millis());
+  return trivia && hourly?triviaSchedule.secondsLeft(millis()):0;
 }
 
 String funds() {
-  panel::countdownSeconds=nextFactSeconds();
+  panel::countdownSeconds=nextTurnSeconds();
   panel::refillLink=canRefill();
   panel::breakdown="Active "+String(balance)+"  Reserve "+String(reserve());
-  return String(balance+reserve())+(balance+reserve()==1?" credit left":" credits left")+(hourly && balance?" / 1 per hr":"");
+  return String(balance+reserve())+(balance+reserve()==1?" credit left":" credits left")+(chatter && balance?(chat.paused?" / paused":" / 1/min"):hourly && balance?" / 1 per hr":"");
 }
 
 String utcStamp(time_t stamp,const char *format) {
@@ -156,11 +171,11 @@ void showBrief(const String &notice="") {
 
 void welcome() {
   monitor=false;
-  world=false;
+  world=chatter=false;
   panel::refillLink=false;
   panel::standaloneHeader=false;
   stage=Stage::Empty;
-  draw("SmartThing",supportsBrief?"Choose World Brief, Why, Haiku or Trivia on your Mac. Each costs one Inference Credit.":"Choose Why, Haiku or Trivia on your Mac. Each purchase costs one Inference Credit.",
+  draw("SmartThing",supportsBrief?"Choose World Brief, Why, Haiku or Trivia on your Mac. Each costs one Inference Credit.":"Choose Why, Haiku, Trivia or Chatterbox on your Mac. Each purchase costs one Inference Credit.",
        "How to load",panel::readyNote());
 }
 
@@ -179,7 +194,9 @@ void makeBody() {
   JsonDocument request;
   request["model"]=contract::model;
   request["messages"][0]["role"]="user";
-  request["messages"][0]["content"]=String((trivia?modes::triviaPrompt(question.c_str()):modes::prompt(haiku,question.c_str())).c_str());
+  auto prompt=chatter?chat.prompt(question.c_str()):
+              trivia?modes::triviaPrompt(question.c_str()):modes::prompt(haiku,question.c_str());
+  request["messages"][0]["content"]=String(prompt.c_str());
   body="";
   serializeJson(request,body);
 }
@@ -203,6 +220,15 @@ bool restore() {
   if (!session["mode"].isUnbound() && !validMode(session.as<JsonVariantConst>())) return false;
   if (session["mode"]=="blockmonitor" && session["phase"]!="ready") return false;
   selectMode(session.as<JsonVariantConst>());
+  if (chatter) {
+    const char *topic=session["chatTopic"];
+    if (!plain(topic,160) || !session["chatPaused"].is<bool>() ||
+        !session["chatTurn"].is<int>()) return false;
+    chat.topic=topic;
+    chat.paused=session["chatPaused"].as<bool>();
+    chat.turn=session["chatTurn"].as<int>();
+    if (chat.turn<0 || chat.turn>2 || (!chat.turn && chat.topic!=q)) return false;
+  }
   if (world) {
     if (session["phase"]=="poll" || !session["briefSlot"].is<int>()) return false;
     if (session["phase"]=="pending") {
@@ -239,6 +265,7 @@ bool restore() {
     stage=Stage::Ready;
     if (monitor) showBlock();
     else if (world) showBrief();
+    else if (chatter) showChat();
     else draw(modeTitle(),question.substring(0,160),"Check offer",funds());
   } else return false;
   return true;
@@ -255,6 +282,18 @@ bool checkpoint(const char *phase) {
     session["cutoff"]=cutoff;
     if (session["edition"].as<String>()!=edition || session["cutoff"].as<String>()!=cutoff ||
         session["timezone"].as<String>()!=zone) return false;
+  }
+  if (chatter) {
+    session["chatTopic"]=String(chat.topic.c_str());
+    session["chatPaused"]=chat.paused;
+    session["chatTurn"]=chat.turn;
+    if (session["chatTopic"]!=chat.topic.c_str() || !session["chatPaused"].is<bool>() ||
+        session["chatPaused"].as<bool>()!=chat.paused ||
+        !session["chatTurn"].is<int>() || session["chatTurn"].as<int>()!=chat.turn) return false;
+  } else {
+    session.remove("chatTopic");
+    session.remove("chatPaused");
+    session.remove("chatTurn");
   }
   session["hourly"]=hourly;
   session["question"]=question;
@@ -343,7 +382,7 @@ void load(char *data) {
     return;
   }
   if (showingFunds && d["cmd"]!="status" && d["cmd"]!="mode" && d["cmd"]!="schedule" &&
-      d["cmd"]!="modes" && d["cmd"]!="trivia") { Serial.println("REJECT"); return; }
+      d["cmd"]!="modes" && d["cmd"]!="trivia" && d["cmd"]!="chatterbox") { Serial.println("REJECT"); return; }
   if (d["cmd"]=="mode") {
     Serial.print("MODE ");
     Serial.println(modeName());
@@ -357,15 +396,20 @@ void load(char *data) {
     Serial.println("BLOCKMONITOR 600");
     return;
   }
+  if (supportsChat && d["cmd"]=="chatterbox") {
+    Serial.println("CHATTERBOX 60");
+    return;
+  }
   if (d["cmd"]=="trivia") {
     Serial.println("TRIVIA hourly");
     return;
   }
   if (d["cmd"]=="countdown") {
-    Serial.printf("NEXT %lu\n",static_cast<unsigned long>(nextFactSeconds()));
+    Serial.printf("NEXT %lu\n",static_cast<unsigned long>(nextTurnSeconds()));
     return;
   }
   if (d["cmd"]=="schedule") {
+    if (chatter) { Serial.println(chat.paused?"PAUSED":balance?"CHATTERBOX 60":"UNFUNDED"); return; }
     Serial.println(monitor?"BLOCKMONITOR 600":world && standalone?"BRIEF 06 12 18":hourly && standalone && balance?"HOURLY":"MANUAL");
     return;
   }
@@ -396,6 +440,7 @@ void load(char *data) {
     stage=Stage::Ready;
     Serial.println("LOADED");
     if (monitor) return showBlock();
+    if (chatter) return showChat();
     if (world) return showBrief();
     draw(modeTitle(),question,"Check offer",funds());
     return;
@@ -448,6 +493,10 @@ void load(char *data) {
   bool pending=d["pending"] | false;
   const char *saved=d["quote"] | "";
   bool local=d["standalone"] | false;
+  if (d["mode"]=="chatterbox" && (!local || pending || !d["answer"].isUnbound() ||
+      !plain(q,160) || strcasestr(q,"cashu"))) {
+    Serial.println("REJECT"); return;
+  }
   if (d["mode"]=="blockmonitor" && (!local || amount || pending || !d["answer"].isUnbound())) {
     Serial.println("REJECT"); return;
   }
@@ -496,6 +545,7 @@ void load(char *data) {
   stage=pending?Stage::Retry:Stage::Ready;
   if (monitor) return showBlock();
   if (world) return showBrief();
+  if (chatter) return showChat();
   draw(pending?"Recover":modeTitle(),question.substring(0,160),
        pending?"Resume purchase":"Check offer",standalone || balance?funds():"No token loaded");
 }
@@ -552,9 +602,19 @@ void pauseSession() {
   draw("Session paused","Restart this board and run tools/load.py --resume with the same journal. Never load a second token.");
 }
 
+void showChat(const String &notice) {
+  const bool replied=stage==Stage::Done;
+  const String title=replied?String("Chatterbox / ")+chat.lastSpeaker():"Chatterbox";
+  const String &line=replied?answer:question;
+  bool more=(page+1)*126<line.length();
+  draw(title,notice.length()?notice:line.substring(page*126,(page+1)*126),
+       balance && !chat.paused?"Pause":more?"Next page":balance?"Resume - 1/min":"Top up",funds());
+}
+
 void showAnswer() {
   if (world) return showBrief();
   stage=Stage::Done;
+  if (chatter) return showChat();
   std::string lines[3];
   poemFits=haiku && modes::verses(answer.c_str(),lines);
   bool more=!poemFits && (page+1)*126<answer.length();
@@ -577,6 +637,10 @@ void settleLocal() {
     return rejectStorage();
   }
   if (world) { edition=cutoff=""; question=brief::prompt; }
+  else if (chatter) {
+    question=answer.substring(0,320);
+    chat.advance(millis());
+  }
   else if (trivia) question=modes::topic(esp_random(),question.c_str());
   else if (haiku) question=modes::nextPoem(answer.c_str()).c_str();
   else question="Why is this so? Explain the underlying cause of: " + answer.substring(0,320);
@@ -641,6 +705,7 @@ void check(bool paid) {
   panel::refillLink=false;
   bool retry=stage==Stage::Retry;
   const time_t manualStart=world && paid && stage==Stage::Review ? time(nullptr) : 0;
+  if (chatter && paid) chat.timer.start(millis());
   if (trivia && hourly) triviaSchedule.onRequest(millis(),paid,retry);
   draw("Connecting","Checking Wi-Fi, clock and the one-credit Clear402 offer.");
   if (!panel::healthy()) return;
@@ -651,6 +716,7 @@ void check(bool paid) {
       !(world ? gateway::briefing(retry,session,token,balance,required,plan,current,edition,cutoff)
               : gateway::quote(body,early,balance,current,session,token,required,plan)) ||
       ((retry || stage==Stage::Review) && current!=offer)) {
+    if (chatter && !retry) return showChat("Wi-Fi or offer unavailable. No payment sent. Trying again next minute.");
     if (world && !retry) return showBrief("No purchase. Check time, Wi-Fi or report availability.");
     stage=retry?Stage::Retry:Stage::Ready;
     panel::refillLink=canRefill();
@@ -683,6 +749,7 @@ void check(bool paid) {
   String batch;
   if (batchMask && (!batch.reserve(plan.length) || !tender::join(plan,session,token,batch))) {
     stage=retry?Stage::Retry:Stage::Ready;
+    if (chatter && !retry) return showChat("Memory low. No payment sent. Trying again next minute.");
     return draw("Memory low","No payment sent. Restart this board before retrying.",
                 retry?"Retry same request":"Check offer");
   }
@@ -749,6 +816,7 @@ void showFunds() {
 void hideFunds() {
   showingFunds=false;
   if (monitor) showBlock();
+  else if (chatter) showChat();
   else if (stage==Stage::Done) showAnswer();
   else if (world) showBrief();
   else draw(modeTitle(),question.substring(0,160),"Check offer",funds());
@@ -851,6 +919,21 @@ void loop() {
     delay(20);
     return;
   }
+  if (chatter && standalone && storageReady && (stage==Stage::Ready || stage==Stage::Done)) {
+    if (!input.wakeOnly && input.action==Action::Header) return showFunds();
+    const String &line=stage==Stage::Done?answer:question;
+    if (!input.wakeOnly && input.action==Action::Primary) {
+      if ((!balance || chat.paused) && (page+1)*126<line.length()) { ++page; return showChat(); }
+      if (!balance) return showFunds();
+      chat.toggle(millis());
+      if (!checkpoint(stage==Stage::Done?"answer":"ready")) return rejectStorage();
+      return showChat();
+    }
+    if (chat.due(millis(),balance)) return check(true);
+    if (panel::hasCountdown()) panel::tickCountdown(nextTurnSeconds());
+    delay(20);
+    return;
+  }
   if (world && standalone && storageReady &&
       (stage==Stage::Ready || stage==Stage::Done || stage==Stage::Review)) {
     bool synced=clockReady();
@@ -876,7 +959,7 @@ void loop() {
     return;
   }
   if (input.wakeOnly) { delay(20); return; }
-  if (panel::hasCountdown()) panel::tickCountdown(nextFactSeconds());
+  if (panel::hasCountdown()) panel::tickCountdown(nextTurnSeconds());
   if (panel::refillLink && canRefill() && input.action==Action::Header) return showFunds();
   if (input.action==Action::Back) {
     if (stage==Stage::Guide) return welcome();

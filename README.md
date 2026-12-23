@@ -25,6 +25,7 @@ calls each app a **mode**.
 | [Block Monitor](#block-monitor) `blockmonitor` | Latest Bitcoin block and statistics every 10 minutes | Yes | Yes | Free |
 | [Infinite Why](#choose-a-mode) `why` | Follow each answer with another “Why?” | Yes | Yes | 1 credit per answer |
 | [Infinite Haiku](#choose-a-mode) `haiku` | A new poem inspired by the previous one | Yes | Yes | 1 credit per poem |
+| [Chatterbox](#chatterbox-on-waveshare) `chatterbox` | Two voices continue your conversation every minute | Yes | No | 1 credit per turn |
 | [Random Trivia](#random-trivia) `trivia` | A new fact on demand or hourly | Yes | Yes | 1 credit per fact |
 | [World Brief](#world-brief-on-crowpanel) `brief` | A compact geopolitical briefing on schedule or on demand | No | Yes | 1 credit per briefing |
 
@@ -33,7 +34,7 @@ share the device’s balance of Clear Brazil Inference Credits. You can
 [top up from OakGate](#top-up-from-oakgate-over-bluetooth) and use the
 remaining credits across apps.
 
-**Automatic spending** starts when you select World Brief or enable
+**Automatic spending** starts when you select Chatterbox (one credit per minute), select World Brief or enable
 `--hourly` for standalone Trivia on a funded device. World Brief buys at
 06:00, noon and 18:00 Toronto time by default. Switch to Block Monitor to
 stop scheduled purchases and keep your balance.
@@ -52,7 +53,7 @@ a new scene. Each result shows the remaining credits, including zero.
 
 Each purchase buys one Clear402
 chat completion with one Clear Brazil Inference Credit. A 100-credit token
-can fund up to 100 settled answers at this price. Among the chat modes, only standalone Random Trivia with the explicit `--hourly` option spends automatically. World Brief uses its own schedule.
+can fund up to 100 settled answers at this price. Chatterbox and standalone Trivia with `--hourly` spend automatically. World Brief uses its own schedule.
 
 The ESP32 connects directly to Clear402 over Wi-Fi. After a one-time USB
 setup, standalone mode keeps the latest Cashu token and conversation state
@@ -67,7 +68,7 @@ Neither mode needs a provider API key on the board.
 | Elecrow CrowPanel ESP32-S3 E-Paper 5.79″ N8R8 | `crowpanel` | 792 × 272 landscape, keys and wheel | Experimental, hardware verification pending |
 | Same CrowPanel, hardware check only | `crowpanel-check` | Sample poem and key names | No Wi-Fi, Bluetooth, journal or payments |
 
-Both application targets share the chat modes, loader, Clear402 client, token
+Both application targets share Why, Haiku, Trivia, the loader, Clear402 client, token
 consolidation and recovery logic. Choose the board at build time. The loader
 recognizes the running application over USB. It cannot select firmware for you.
 See [Build and install](#build-and-install) before connecting a new board.
@@ -211,6 +212,48 @@ token selection, quote and retry key before submission. If interrupted,
 An uncertain purchase blocks new spending. Do not erase a pending session.
 The Mac journal stays on the existing chat protocol. Finish recovery in
 its saved mode before switching. No partition changes are required.
+
+## Chatterbox on Waveshare
+
+Give Pip and Kit a topic. Pip opens with a question and Kit replies.
+The two take turns, using the original prompt and the most recent reply.
+The screen shows the speaker, the countdown and the remaining credits.
+
+**Selecting Chatterbox authorizes one Inference Credit per minute.**
+The app can spend the entire active and reserve balance, including later
+top-ups. Start with a few credits. The first request starts after 60 seconds.
+A fully funded hour can cost 60 credits. The display needs Wi-Fi and power.
+
+On a Waveshare already set up for standalone use, install the current
+firmware if needed and switch without replacing the saved Wi-Fi or funds.
+
+```sh
+poetry run python tools/load.py --target waveshare --switch --mode chatterbox
+```
+
+For an empty board, use the following command and top up from OakGate
+over Bluetooth. Add `--fund` to load an initial token over USB instead.
+
+```sh
+poetry run python tools/load.py --target waveshare --standalone --mode chatterbox
+```
+
+Enter a short public topic such as “A lighthouse keeper hears a knock from
+inside the lighthouse lens. Who is there?” or press Return for the default.
+The prompt goes to the AI service. Use up to 160 printable ASCII characters.
+
+- Tap **Pause** to stop automatic purchases. If dimmed, wake the display
+  first. Read any additional pages, then tap **Resume** for a fresh minute.
+- Restarting retains the prompt, speaker, latest reply, pause setting and
+  credits. An active session starts a new minute. Missed turns never queue.
+- At zero, the last reply stays visible. **Top up** continues the conversation
+  after the refill and restart, unless you paused it.
+- A failed offer check sends no payment and tries again next minute. If a
+  payment is uncertain, resolve the same request or receipt on the device
+  before automatic turns continue. Never reload the original token.
+
+Chatterbox uses standalone storage. Finish any Mac journal recovery in its
+original mode first. Switch to a manual app to stop scheduled purchases.
 
 ## Random Trivia
 

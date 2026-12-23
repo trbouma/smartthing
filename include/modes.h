@@ -56,11 +56,11 @@ inline const char *topic(uint32_t random, const std::string &previous) {
   return previous==topics[i]?topics[(i+1)%count]:topics[i];
 }
 
-struct TriviaSchedule {
-  static constexpr uint32_t interval=3600000;
+template<uint32_t interval>
+struct Schedule {
   uint32_t last=0;
   void start(uint32_t now) { last=now; }
-  // Both scheduled and manual requests start the next hour before network I/O.
+  // Start the next interval before network I/O.
   // An offer check or recovery of an existing purchase is not a new fact.
   void onRequest(uint32_t now, bool paid, bool retry) {
     if (paid && !retry) last=now;
@@ -71,6 +71,40 @@ struct TriviaSchedule {
   }
   bool due(uint32_t now, bool enabled, int balance, bool ready) const {
     return enabled && balance>0 && ready && secondsLeft(now)==0;
+  }
+};
+
+using TriviaSchedule=Schedule<3600000>;
+using ChatSchedule=Schedule<60000>;
+
+// The opening topic and the last settled line are enough to reconstruct a retry.
+// 0 opens as Pip, 1 replies as Kit, 2 replies as Pip.
+struct Conversation {
+  std::string topic;
+  int turn=0;
+  bool paused=false;
+  ChatSchedule timer;
+  bool due(uint32_t now, int balance) const {
+    return timer.due(now,!paused,balance,true);
+  }
+  void toggle(uint32_t now) {
+    paused=!paused;
+    timer.start(now);
+  }
+  void advance(uint32_t now) {
+    turn=turn==1?2:1;
+    // Skip missed turns if a receipt took a minute or more to settle.
+    if (!timer.secondsLeft(now)) timer.start(now);
+  }
+  const char *lastSpeaker() const { return turn==1?"Pip":"Kit"; }
+  std::string prompt(const std::string &line) const {
+    std::string text="Two friends are chatting. ";
+    text+=turn==1?"You are Kit, practical and witty. ":"You are Pip, curious and imaginative. ";
+    text+="Write only your next spoken line in plain ASCII, under 115 characters, without a name or label. "
+          "Add one new thought. Topic: "+topic;
+    if (turn) text+="\nRespond directly to "+std::string(lastSpeaker())+": "+line;
+    else text+="\nOpen the conversation with a question for Kit.";
+    return text;
   }
 };
 }

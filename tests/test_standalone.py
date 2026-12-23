@@ -175,6 +175,39 @@ class Standalone(unittest.TestCase):
             self.assertEqual(packet["key"], j.state["key"])
             self.assertTrue(packet["pending"])
 
+    def test_chatterbox_preserves_existing_funds_on_switch(self):
+        self.port.lines[2] = b"CHATTERBOX 60"
+        packet = self.exercise(["--switch", "--mode", "chatterbox"], ["What if cats could talk?"], [])
+        self.assertEqual(packet, {"cmd": "switch", "mode": "chatterbox",
+                                  "question": "What if cats could talk?"})
+        self.assertEqual([p["cmd"] for p in self.port.sent],
+                         ["hello", "chatterbox", "status", "balances", "switch"])
+
+    def test_chatterbox_new_board(self):
+        self.port.lines[1] = b"DISPLAY V2"
+        self.port.lines.insert(2, b"CHATTERBOX 60")
+        packet = self.exercise(["--mode", "chatterbox", "--fund"], ["ssid", ""],
+                               ["test-password", test_loader.TestBudget.bundle([2, 1])])
+        self.assertEqual(packet["amount"], 3)
+        self.assertTrue(packet["standalone"])
+        self.assertEqual(packet["mode"], "chatterbox")
+        self.assertIn("two friends", packet["question"])
+
+    def test_chatterbox_rejects_wrong_board_and_old_firmware(self):
+        for display in (b"DISPLAY CROWPANEL", b"DISPLAY V1"):
+            self.port = Port()
+            self.port.lines[1] = display
+            self.port.lines[2] = b"REJECT"
+            with self.assertRaises(SystemExit):
+                self.exercise(["--switch", "--mode", "chatterbox"], [], [])
+            self.assertTrue(all(p["cmd"] in ("hello", "chatterbox") for p in self.port.sent))
+
+    def test_chatterbox_rejects_journal_resume_and_hourly(self):
+        for option in ("--resume", "--hourly"):
+            with self.assertRaises(SystemExit):
+                self.exercise(["--mode", "chatterbox", option], [], [])
+        self.assertEqual(self.port.sent, [])
+
     def test_trivia_switch(self):
         for hourly in (True, False):
             self.port = Port()

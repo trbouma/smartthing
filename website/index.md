@@ -53,13 +53,15 @@ At zero credits, purchases stop. Bring the phone back to add more. You can also 
 </div>
 </div>
 
-## Five apps, one device at a time
+## Six apps, one device at a time
 
 **Block Monitor** shows the latest Bitcoin block every ten minutes for free. [See how the apps are built and installed](milestone-002.md), and how to switch between them without flashing again.
 
 **Infinite Why** follows a question from one explanation to the next. Start with “Why is the sky blue?” and see where the next five questions take you.
 
 **Infinite Haiku** carries an image from the last poem into a new one. A snowy path might become a moonlit garden.
+
+**[Chatterbox](try.md#chatterbox)** gives Pip and Kit a topic to discuss on Waveshare. They take turns every minute, spending one credit per reply until you pause them or the balance reaches zero.
 
 **Random Trivia** brings up a new fact on demand. In optional hourly mode the display wakes for a new fact every hour. Asking for a new fact restarts the hour. Waking the screen to read it does not. Leave that mode off for manual spending only.
 

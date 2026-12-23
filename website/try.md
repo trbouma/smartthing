@@ -54,4 +54,24 @@ Leave automatic Trivia off until you want the device to spend on its own.
 Hourly mode spends one credit per automatic fact. Only requesting a new fact restarts the hour during a session. Keep personal
 details out of prompts and verify important answers independently.
 
+## Chatterbox
+
+Give two friends a conversation starter. What would Pip and Kit say if
+they found a working telephone on the Moon? Each reply draws on your topic
+and the last thing the other speaker said.
+
+On a Waveshare with current firmware and a standalone session, run
+
+```sh
+poetry run python tools/load.py --target waveshare --switch --mode chatterbox
+```
+
+**This authorizes one credit per minute, up to the full balance.** Confirm
+the device and enter your topic. After a minute, Pip opens the conversation.
+You can unplug USB if the device has battery power and Wi-Fi.
+
+Tap **Pause** to stop spending. At zero, the last reply stays on screen.
+A Bluetooth refill starts a new minute after restart unless paused.
+If a payment needs review, resolve it before continuing.
+
 [Build instructions, modes and troubleshooting](https://github.com/trbouma/smartthing#smartthing)

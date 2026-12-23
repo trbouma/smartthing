@@ -19,8 +19,8 @@ requires a configuration change over USB.
 
 | Board target | PlatformIO environment | Display and controls | Apps in the build |
 | --- | --- | --- | --- |
-| `waveshare` | `smartthing` | 368 × 448 AMOLED, touch, V1 or V2 | Infinite Why, Infinite Haiku, Random Trivia, Block Monitor |
-| `crowpanel` | `crowpanel` | 792 × 272 e-paper, keys and wheel | The same four plus World Brief |
+| `waveshare` | `smartthing` | 368 × 448 AMOLED, touch, V1 or V2 | Infinite Why, Infinite Haiku, Random Trivia, Block Monitor, Chatterbox |
+| `crowpanel` | `crowpanel` | 792 × 272 e-paper, keys and wheel | Infinite Why, Infinite Haiku, Random Trivia, Block Monitor, World Brief |
 
 The separate `crowpanel-check` environment builds [a hardware diagnostic](../src/panel_check.cpp). It has no payment, provisioning or recovery functions.
 
@@ -111,7 +111,7 @@ credits or attempting another write.
 A switch requires an idle standalone session. It replaces the previous
 answer and mode settings, retains Wi-Fi and active and reserve tokens, and
 saves the selection for the next boot. A pending payment must be resolved
-first. Switching costs nothing. Selecting World Brief or opting into hourly
+first. Switching costs nothing. Selecting Chatterbox, selecting World Brief or opting into hourly
 Trivia authorizes future purchases under the [documented schedules](../README.md#smartthing-app-library).
 
 [Tender selection](../include/tender.h), [reserve handling](../include/reserves.h)

@@ -54,6 +54,7 @@ suited to its hardware. CrowPanel still awaits physical testing.
 | Block Monitor | See the latest Bitcoin block every ten minutes | Both | Free |
 | Infinite Why | Follow an answer with another question | Both | 1 credit per answer |
 | Infinite Haiku | Carry an image from one poem into the next | Both | 1 credit per poem |
+| [Chatterbox](try.md#chatterbox) | Follow a conversation that updates every minute | Waveshare | 1 credit per turn |
 | Random Trivia | Get a fact on demand or every hour | Both | 1 credit per fact |
 | [World Brief](daily-brief.md) | Read a scheduled or on-demand geopolitical briefing | CrowPanel | 1 credit per edition |
 
@@ -87,6 +88,7 @@ standalone device can keep updating its screen. You can refill it from
 a nearby OakGate phone over Bluetooth.
 
 !!! note "Choose when the device can spend"
+    Chatterbox spends one credit per minute until paused or empty.
     Trivia buys a fact every hour only if you enable the hourly option.
     World Brief schedules purchases at 6 AM, noon and 6 PM Toronto time
     by default. Switch to Block Monitor to stop automatic purchases.
