@@ -109,45 +109,64 @@ def check_port(original):
         raise SystemExit("USB device changed. Recheck the port.")
 
 
-def query(port, command):
-    port.write(b'{"cmd":"' + command + b'"}\n')
-    # Slow display startup can leave a duplicate hello queued.
-    for _ in range(12):
+def read_reply(port, deadline):
+    # A serial timeout is not an empty protocol response. Display startup can
+    # delay the second line of a hello, particularly on e-paper.
+    while time.monotonic() < deadline:
         line = port.readline(200).strip()
-        if command == b"hello" or line != b"SMARTTHING/3":
+        if line:
             return line
-        if port.readline(200).strip() not in DISPLAYS:
-            break
-    raise SystemExit("Unexpected USB response. Check the board.")
+    raise SystemExit("Timed out waiting for SmartThing over USB.")
+
+
+def query(port, command, display):
+    port.write(b'{"cmd":"' + command + b'"}\n')
+    deadline = time.monotonic() + 4
+    while True:
+        line = read_reply(port, deadline)
+        if line != b"SMARTTHING/3":
+            return line
+        # Only discard a complete duplicate handshake from this same display.
+        if read_reply(port, deadline) != display:
+            raise SystemExit("Display changed during the USB handshake.")
 
 
 def identify(device, target, first=False, boot=False):
-    # Keep modem lines inactive during the application handshake.
     with serial.Serial(port=None, baudrate=115200, timeout=0.5, write_timeout=2) as port:
         port.port = device
-        port.dtr = port.rts = False
+        # The ESP32-S3 USB console needs DTR to deliver replies. Leave RTS
+        # inactive so opening the application port does not request reset.
+        port.rts = False
+        port.dtr = True
         port.open()
+        time.sleep(1)
+        port.reset_input_buffer()
         deadline = time.monotonic() + (18 if boot else 5)
+        next_hello = 0
         while time.monotonic() < deadline:
-            reply = query(port, b"hello")
+            now = time.monotonic()
+            if now >= next_hello:
+                port.write(b'{"cmd":"hello"}\n')
+                next_hello = now + 2
+            # Drain boot messages without sending another hello for every line.
+            reply = port.readline(200).strip()
             if reply == b"SMARTTHING/3":
                 break
             if reply.startswith(b"SMARTTHING/"):
                 raise SystemExit("Unsupported SmartThing protocol. Check firmware.")
-            time.sleep(0.75)
         else:
             if first:
                 return None
             raise SystemExit("SmartThing did not respond. Check the board and USB port.")
-        display = port.readline(200).strip()
+        display = read_reply(port, time.monotonic() + 4)
         verify_display(display, target)
         if first:
             raise SystemExit("SmartThing is already installed. Omit --first-install.")
-        state = query(port, b"status")
+        state = query(port, b"status", display)
         if state not in (b"EMPTY", b"UNFUNDED", b"FUNDED"):
             raise SystemExit("Device busy, blocked or in USB mode. Resolve the session first.")
         if not boot and state != b"EMPTY":
-            if query(port, b"refill_status") not in (b"REFILL ready", b"REFILL full"):
+            if query(port, b"refill_status", display) not in (b"REFILL ready", b"REFILL full"):
                 raise SystemExit("Device is not idle. Finish payment recovery first.")
         print(f"Detected {DISPLAYS[display]} ({state.decode()}).")
         return display
@@ -239,9 +258,14 @@ def main():
     parser.add_argument("--port", help="USB device path. Required with multiple boards.")
     action = parser.add_mutually_exclusive_group()
     action.add_argument("--build-only", action="store_true", help="Build without opening USB.")
+    action.add_argument("--verify-only", action="store_true",
+                        help="Check the running display and status without building or flashing.")
     action.add_argument("--first-install", action="store_true",
                         help="Replace factory or diagnostic firmware on an unfunded board.")
     args = parser.parse_args()
+    if args.verify_only:
+        verify_boot(select_port(args.port), args.target, None)
+        return
     files, tool = build_images(args.target)
     if args.build_only:
         return
@@ -262,7 +286,10 @@ def main():
     try:
         verify_boot(port, args.target, previous)
     except (SystemExit, OSError) as error:
-        raise SystemExit(f"Firmware written but startup unverified. Do not reload credits. {error}") from None
+        raise SystemExit(
+            f"Firmware written but startup unverified. Do not reload credits. {error} "
+            f"Retry the check with --target {args.target} --port {port.device} --verify-only."
+        ) from None
 
 
 if __name__ == "__main__":

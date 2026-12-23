@@ -413,6 +413,19 @@ checksum before and after writing, then checks the running display and status.
 If verification fails, keep the backup and investigate before loading credits.
 Restarting resets the hourly Trivia countdown.
 
+If the write completed but startup was unverified, wait for the screen to
+initialize and repeat just the USB check. Choose the matching target.
+
+```sh
+poetry run python tools/flash.py --target waveshare --verify-only
+poetry run python tools/flash.py --target crowpanel --verify-only
+```
+
+This reads the running protocol, display and session status without building,
+restarting or writing firmware. It cannot verify the installed image or repeat
+the pre-write recovery checksum comparison. If it fails, check the USB cable
+and port and close other serial monitors. Avoid repeating a first installation.
+
 ### First installation
 
 For an unfunded factory or diagnostic board, verify the physical model and

@@ -60,7 +60,8 @@ class FlashTests(unittest.TestCase):
         with patch.object(flash.serial, "Serial") as serial:
             port = serial.return_value.__enter__.return_value
             port.readline.side_effect = [b"SMARTTHING/3", *responses]
-            return flash.identify("usb1", "waveshare", first)
+            with patch.object(flash.time, "sleep"):
+                return flash.identify("usb1", "waveshare", first)
 
     def test_identity_and_idle_required(self):
         for responses in [(b"DISPLAY CROWPANEL",), (b"DISPLAY V1", b"USB"),
@@ -72,6 +73,48 @@ class FlashTests(unittest.TestCase):
             self.identify(b"DISPLAY V1", first=True)
         self.assertEqual(self.identify(b"DISPLAY V2", b"SMARTTHING/3", b"DISPLAY V2",
                                       b"FUNDED", b"REFILL ready"), b"DISPLAY V2")
+
+    def test_slow_boot_and_duplicate_hello(self):
+        for target, display in (("waveshare", b"DISPLAY V1"), ("crowpanel", b"DISPLAY CROWPANEL")):
+            with (self.subTest(target=target), patch.object(flash.serial, "Serial") as serial,
+                  patch.object(flash.time, "sleep"), patch.object(flash.time, "monotonic", return_value=1)):
+                port = serial.return_value.__enter__.return_value
+                def on_open():
+                    self.assertIs(port.dtr, True)
+                    self.assertIs(port.rts, False)
+                port.open.side_effect = on_open
+                port.readline.side_effect = [
+                    b"ESP-ROM", b"boot log", b"", b"SMARTTHING/3", b"", display,
+                    b"SMARTTHING/3", b"", display, b"", b"UNFUNDED",
+                ]
+                flash.verify_boot(self.port, target, display)
+                port.reset_input_buffer.assert_called_once()
+                self.assertEqual([c.args[0] for c in port.write.call_args_list],
+                                 [b'{"cmd":"hello"}\n', b'{"cmd":"status"}\n'])
+
+    def test_hello_retry_is_paced(self):
+        with (patch.object(flash.serial, "Serial") as serial, patch.object(flash.time, "sleep"),
+              patch.object(flash.time, "monotonic", side_effect=[1, 1, 1, 3, 3, 3, 3, 3, 3])):
+            port = serial.return_value.__enter__.return_value
+            port.readline.side_effect = [b"", b"SMARTTHING/3", b"DISPLAY V2", b"EMPTY"]
+            flash.verify_boot(self.port, "waveshare", None)
+            self.assertEqual(port.write.call_count, 3)
+
+    def test_mismatched_duplicate_and_incomplete_replies_fail(self):
+        with patch.object(flash.time, "sleep"), self.assertRaisesRegex(SystemExit, "Display changed"):
+            self.identify(b"DISPLAY V1", b"SMARTTHING/3", b"DISPLAY V2", b"EMPTY")
+        with (patch.object(flash.time, "monotonic", side_effect=[1, 6]),
+              self.assertRaisesRegex(SystemExit, "Timed out")):
+            flash.query(MagicMock(), b"status", b"DISPLAY V1")
+
+    def test_verify_only_does_not_build_or_flash(self):
+        with (patch("sys.argv", ["flash.py", "--target", "waveshare", "--verify-only"]),
+              patch.object(flash, "build_images") as build, patch.object(flash, "install") as install,
+              patch.object(flash, "verify_boot") as verify):
+            flash.main()
+            verify.assert_called_once_with(self.port, "waveshare", None)
+            build.assert_not_called()
+            install.assert_not_called()
 
     def test_hardware_and_layout_rejections(self):
         with self.assertRaisesRegex(SystemExit, "8 MB"):
