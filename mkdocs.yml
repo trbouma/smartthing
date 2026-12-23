@@ -28,6 +28,7 @@ nav:
   - Home: index.md
   - "001 · Funded Things": milestone-001.md
   - "002 · App Architecture": milestone-002.md
+  - "003 · The Float": milestone-003.md
   - World Brief: daily-brief.md
   - Try SmartThing: try.md
   - One credit left: allowance.md

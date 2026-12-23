@@ -13,6 +13,21 @@ static JsonDocument reboot(const JsonDocument &doc) {
 int main() {
   using namespace reserves;
   auto valid=[](const char *t,int n) { return t && *t && n>=1 && n<=100; };
+  // Adding a reserve to a paused conversation and rebooting keeps the last turn.
+  JsonDocument chat;
+  chat["mode"]="chatterbox";
+  chat["phase"]="answer";
+  chat["chatTopic"]="Moon";
+  chat["chatTurn"]=2;
+  chat["chatPaused"]=true;
+  chat["answer"]="Who called?";
+  chat["amount"]=42;
+  chat["token"]="current";
+  assert(append(chat,"refill",10));
+  chat=reboot(chat);
+  assert(restore(chat,42,valid) && total(chat)==10 && chat["token"]=="current");
+  assert(chat["chatPaused"]==true && chat["chatTurn"]==2 && chat["chatTopic"]=="Moon");
+  assert(chat["answer"]=="Who called?" && chat["phase"]=="answer" && chat["mode"]=="chatterbox");
   JsonDocument doc;
   doc["version"]=1;
   doc["phase"]="pending";

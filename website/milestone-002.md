@@ -54,7 +54,7 @@ suited to its hardware. CrowPanel still awaits physical testing.
 | Block Monitor | See the latest Bitcoin block every ten minutes | Both | Free |
 | Infinite Why | Follow an answer with another question | Both | 1 credit per answer |
 | Infinite Haiku | Carry an image from one poem into the next | Both | 1 credit per poem |
-| [Chatterbox](try.md#chatterbox) | Read each reply for ten minutes before the next request | Waveshare | 1 credit per turn |
+| [Chatterbox](try.md#chatterbox) | Read each reply for ten minutes before the next request | Both | 1 credit per turn |
 | Random Trivia | Get a fact on demand or every hour | Both | 1 credit per fact |
 | [World Brief](daily-brief.md) | Read a scheduled or on-demand geopolitical briefing | CrowPanel | 1 credit per edition |
 

@@ -193,7 +193,25 @@ class Standalone(unittest.TestCase):
         self.assertEqual(packet["mode"], "chatterbox")
         self.assertIn("two friends", packet["question"])
 
-    def test_chatterbox_rejects_wrong_board_and_old_firmware(self):
+    def test_crowpanel_chatterbox(self):
+        self.port.lines[1] = b"DISPLAY CROWPANEL"
+        self.port.lines.insert(2, b"CHATTERBOX 600")
+        args = ["--target", "crowpanel", "--mode", "chatterbox"]
+        packet = self.exercise(args, ["ssid", "Moon"], ["test-password"])
+        self.assertEqual(packet["mode"], "chatterbox")
+        self.assertTrue(packet["standalone"])
+        self.assertEqual(packet["amount"], 0)  # Ready for a Bluetooth top-up.
+        self.port = Port()
+        self.port.lines[1:3] = [b"DISPLAY CROWPANEL", b"CHATTERBOX 600"]
+        packet = self.exercise([*args, "--switch"], ["Moon"], [])
+        self.assertEqual(packet, {"cmd":"switch", "mode":"chatterbox", "question":"Moon"})
+
+    def test_chatterbox_wrong_target(self):
+        with self.assertRaises(SystemExit):
+            self.exercise(["--target", "crowpanel", "--switch", "--mode", "chatterbox"], [], [])
+        self.assertEqual(self.port.sent, [{"cmd":"hello"}])
+
+    def test_chatterbox_rejects_old_firmware(self):
         for display, reply in ((b"DISPLAY CROWPANEL", b"REJECT"), (b"DISPLAY V1", b"REJECT"),
                                (b"DISPLAY V1", b"CHATTERBOX 60")):
             self.port = Port()

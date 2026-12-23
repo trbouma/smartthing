@@ -13,6 +13,10 @@ for each answer over Wi-Fi and keeps the change for the next request.
 
 [Visit the SmartThing site](https://smartthing.safebox.dev/) · [001 — Funded Things](docs/001-funded-things.md) · [002 — SmartThing Application Architecture](docs/002-smartthing-application-architecture.md)
 
+[003 — The Float: Autonomous Value Distribution by Funded Things](docs/003-the-float.md)
+proposes letting a display set aside part of its allowance for nearby visitors.
+[Read the overview](website/milestone-003.md).
+
 ## SmartThing app library
 
 Choose one app at a time. Each board’s firmware includes all the apps it
@@ -25,7 +29,7 @@ calls each app a **mode**.
 | [Block Monitor](#block-monitor) `blockmonitor` | Latest Bitcoin block and statistics every 10 minutes | Yes | Yes | Free |
 | [Infinite Why](#choose-a-mode) `why` | Follow each answer with another “Why?” | Yes | Yes | 1 credit per answer |
 | [Infinite Haiku](#choose-a-mode) `haiku` | A new poem inspired by the previous one | Yes | Yes | 1 credit per poem |
-| [Chatterbox](#chatterbox-on-waveshare) `chatterbox` | Two voices take turns with ten minutes to read each reply | Yes | No | 1 credit per turn |
+| [Chatterbox](#chatterbox) `chatterbox` | Two voices take turns with ten minutes to read each reply | Yes | Yes | 1 credit per turn |
 | [Random Trivia](#random-trivia) `trivia` | A new fact on demand or hourly | Yes | Yes | 1 credit per fact |
 | [World Brief](#world-brief-on-crowpanel) `brief` | A compact geopolitical briefing on schedule or on demand | No | Yes | 1 credit per briefing |
 
@@ -213,7 +217,7 @@ An uncertain purchase blocks new spending. Do not erase a pending session.
 The Mac journal stays on the existing chat protocol. Finish recovery in
 its saved mode before switching. No partition changes are required.
 
-## Chatterbox on Waveshare
+## Chatterbox
 
 Give Pip and Kit a topic. Pip opens with a question and Kit replies.
 The two take turns, using the original prompt and the most recent reply.
@@ -225,7 +229,7 @@ top-ups. Start with a few credits. The first request starts after ten minutes.
 Each new reply gets ten full minutes on screen before the next request.
 Network and payment processing time are additional. The display needs Wi-Fi and power.
 
-On a Waveshare already set up for standalone use, install the current
+On a board already set up for standalone use, install the current
 firmware if needed and switch without replacing the saved Wi-Fi or funds.
 
 ```sh
@@ -239,13 +243,24 @@ over Bluetooth. Add `--fund` to load an initial token over USB instead.
 poetry run python tools/load.py --target waveshare --standalone --mode chatterbox
 ```
 
+For CrowPanel, use `--target crowpanel` instead of `--target waveshare` in either command.
+Complete the [first boot checks](#crowpanel-first-boot) before loading any credits.
+
+![CrowPanel Chatterbox preview with Kit and the first of two pages](website/assets/chatterbox-crowpanel.png)
+
+On CrowPanel, turn the wheel to page, click **OK** to pause or resume,
+and press **MENU** to inspect your balance. Choose **OK** to receive a
+[Bluetooth top-up](#top-up-from-oakgate-over-bluetooth). At zero, **OK**
+also opens the balance screen. The countdown updates in whole minutes.
+The image is a software preview. Physical testing is pending.
+
 Enter a short public topic such as “A lighthouse keeper hears a knock from
 inside the lighthouse lens. Who is there?” or press Return for the default.
 The prompt goes to the AI service. Use up to 160 printable ASCII characters.
 
-- Tap **Pause** to stop automatic purchases. If dimmed, wake the display
+- On Waveshare, tap **Pause** to stop automatic purchases. If dimmed, wake the display
   first. Tap **Resume** for a fresh ten-minute countdown.
-- Long replies show **Prev**, **Next** and a page count. You can page in
+- Long replies on Waveshare show **Prev**, **Next** and a page count. You can page in
   either direction while running, paused or out of credits. Turning a page
   costs nothing and leaves the countdown unchanged.
 - Restarting retains the prompt, speaker, latest reply, pause setting and
@@ -547,19 +562,19 @@ See [Clear402 chat payments](https://trbouma.github.io/clear402/api-reference/ch
 
 The Android wallet 0.7 pilot can deliver one already-issued Clear Brazil
 Inference token (1–100 credits) to a Wi-Fi provisioned standalone board.
-This works with Why, Haiku, Trivia and World Brief. Keep the phone and board in sight.
+This also works with Chatterbox on both displays. Keep the phone and board in sight.
 
-1. In OakGate use **Send payment → Issue token** with Inference Credits.
+1. In OakGate use **Issue Token** with Inference Credits.
    Issuance withdraws the credits even if delivery is cancelled. Keep the
    issued token page open. Do not copy or spend the same token elsewhere.
-2. Wake the board and tap **Top up** to inspect active credits, reserve
+2. Wake the board and tap **Top up** (CrowPanel **MENU**) to inspect active credits, reserve
    credits, the combined total and the number of queued tokens. Tap
-   **Receive via Bluetooth**. During a payment or recovery the header
+   **Receive via Bluetooth** (CrowPanel **OK**). During a payment or recovery the header
    control is dimmed. Finish the payment first.
 3. Choose **Send via Bluetooth** on the issued token page, grant Nearby
    devices access, and compare all 16 characters. Cancel on any mismatch.
 4. Confirm on the phone. Check the amount and eight-character receipt on
-   both screens. Tap **Accept credits** on the board only if both match.
+   both screens. Select **Accept credits** (CrowPanel **OK**) only if both match.
 5. Wait for **Credits saved** and the restart. Check the total balance.
    If the connection drops, check the board before doing anything with the
    original. A missing phone receipt does not prove that the transfer failed.

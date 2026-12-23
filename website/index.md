@@ -61,11 +61,17 @@ At zero credits, purchases stop. Bring the phone back to add more. You can also 
 
 **Infinite Haiku** carries an image from the last poem into a new one. A snowy path might become a moonlit garden.
 
-**[Chatterbox](try.md#chatterbox)** gives Pip and Kit a topic to discuss on Waveshare. Each reply costs one credit and stays on screen for ten full minutes before the next request. Tap Pause for more reading time.
+**[Chatterbox](try.md#chatterbox)** gives Pip and Kit a topic to discuss on Waveshare or CrowPanel. Each reply costs one credit and stays on screen for ten full minutes before the next request. Pause for more reading time.
 
 **Random Trivia** brings up a new fact on demand. In optional hourly mode the display wakes for a new fact every hour. Asking for a new fact restarts the hour. Waking the screen to read it does not. Leave that mode off for manual spending only.
 
 **[World Brief](daily-brief.md)** brings a compact geopolitical briefing to CrowPanel at 6 AM, noon and 6 PM. Confirm **Brief Now** for an extra edition. Each costs one credit. Physical device testing is pending.
+
+## Could a display give a credit back?
+
+Imagine a library display that buys a new Chatterbox reply and gives one
+visitor a credit to ask a question of their own. [003 — The Float](milestone-003.md)
+explores how the device could share its allowance within a sponsor’s budget.
 
 <div class="campaign" markdown>
 <div markdown>

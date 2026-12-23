@@ -28,12 +28,6 @@ bool haiku=false, trivia=false, hourly=false, poemFits=false;
 modes::TriviaSchedule triviaSchedule;
 bool chatter=false;
 modes::Conversation chat;
-#ifdef SMARTTHING_WAVESHARE
-constexpr bool supportsChat=true;
-#else
-constexpr bool supportsChat=false;
-#endif
-
 #ifdef SMARTTHING_CROWPANEL
 constexpr bool supportsBrief=true;
 #else
@@ -63,7 +57,7 @@ String nextBrief() {
   return String(brief::next(localClock()))+" "+(zone=="UTC"?"UTC":"Toronto");
 }
 bool validMode(JsonVariantConst d) {
-  return (supportsChat && d["mode"]=="chatterbox") || d["mode"]=="blockmonitor" || d["mode"]=="why" || d["mode"]=="haiku" || d["mode"]=="trivia" ||
+  return (d["mode"]=="chatterbox") || d["mode"]=="blockmonitor" || d["mode"]=="why" || d["mode"]=="haiku" || d["mode"]=="trivia" ||
     (supportsBrief && d["mode"]=="brief" && brief::supported(d["timezone"]));
 }
 void selectMode(JsonVariantConst config) {
@@ -84,7 +78,7 @@ void selectMode(JsonVariantConst config) {
     sntp_set_time_sync_notification_cb([](struct timeval *tv){ syncedAt.store(tv->tv_sec); });
     configTzTime(zone=="UTC"?"UTC0":brief::eastern,"time.cloudflare.com","pool.ntp.org");
   }
-  chatter=supportsChat && config["mode"]=="chatterbox";
+  chatter=config["mode"]=="chatterbox";
   chat={};
   if (chatter) {
     chat.topic=config["question"].as<const char*>();
@@ -395,7 +389,7 @@ void load(char *data) {
     Serial.println("BLOCKMONITOR 600");
     return;
   }
-  if (supportsChat && d["cmd"]=="chatterbox") {
+  if (d["cmd"]=="chatterbox") {
     Serial.printf("CHATTERBOX %u\n",unsigned(modes::chatSeconds));
     return;
   }
@@ -606,16 +600,19 @@ void pauseSession() {
 }
 
 void showChat(const String &notice) {
-#ifdef SMARTTHING_WAVESHARE
   const bool replied=stage==Stage::Done;
-  const String title=replied?String("Chatterbox / ")+chat.lastSpeaker():"Chatterbox";
   const String &line=notice.length()?notice:(replied?answer:question);
   if (notice.length()) page=0;
   const String note=funds();
   if (chat.awaitingDisplay && !chat.paused && balance) panel::countdownSeconds=modes::chatSeconds;
+#ifdef SMARTTHING_CROWPANEL
+  panel::paperChat(notice.length()?"Status":replied?chat.lastSpeaker():"Topic",line,page,
+                   !balance?"Top up":chat.paused?"Resume":"Pause",note,chat.paused,balance>0);
+#else
+  const String title=replied?String("Chatterbox / ")+chat.lastSpeaker():"Chatterbox";
   draw(title,line,!balance?"Top up":chat.paused?"Resume":"Pause",note,false,nullptr,false,page);
-  if (panel::healthy()) chat.displayed(millis());
 #endif
+  if (panel::healthy()) chat.displayed(millis());
 }
 
 void showAnswer() {
@@ -928,8 +925,19 @@ void loop() {
   }
   if (chatter && standalone && storageReady && (stage==Stage::Ready || stage==Stage::Done)) {
     if (!input.wakeOnly && input.action==Action::Header) return showFunds();
+#ifdef SMARTTHING_CROWPANEL
+    // Unlike touch targets, physical keys still fire at either end of the reply.
+    if (input.action==Action::Previous || input.action==Action::Next) {
+      int step=input.action==Action::Previous?-1:1;
+      if (panel::PaperPage::canMove(page,panel::paperPages,step)) {
+        page+=step;
+        return showChat();
+      }
+    }
+#else
     if (!input.wakeOnly && input.action==Action::Previous) { --page; return showChat(); }
     if (!input.wakeOnly && input.action==Action::Next) { ++page; return showChat(); }
+#endif
     if (!input.wakeOnly && input.action==Action::Primary) {
       if (!balance) return showFunds();
       chat.toggle();

@@ -20,7 +20,7 @@ requires a configuration change over USB.
 | Board target | PlatformIO environment | Display and controls | Apps in the build |
 | --- | --- | --- | --- |
 | `waveshare` | `smartthing` | 368 × 448 AMOLED, touch, V1 or V2 | Infinite Why, Infinite Haiku, Random Trivia, Block Monitor, Chatterbox |
-| `crowpanel` | `crowpanel` | 792 × 272 e-paper, keys and wheel | Infinite Why, Infinite Haiku, Random Trivia, Block Monitor, World Brief |
+| `crowpanel` | `crowpanel` | 792 × 272 e-paper, keys and wheel | Infinite Why, Infinite Haiku, Random Trivia, Block Monitor, Chatterbox, World Brief |
 
 The separate `crowpanel-check` environment builds [a hardware diagnostic](../src/panel_check.cpp). It has no payment, provisioning or recovery functions.
 

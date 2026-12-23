@@ -1,0 +1,131 @@
+# 003 — The Float: Autonomous Value Distribution by Funded Things
+
+**23 December 2026 · Design proposal · CrowPanel Chatterbox as the first example**
+
+[Visitor overview](../website/milestone-003.md) · [001 — Funded Things](001-funded-things.md) · [002 — Application Architecture](002-smartthing-application-architecture.md) · [Clear split proposal](https://github.com/trbouma/clear/blob/main/docs/MINT-ASSISTED-TOKEN-SPLITTING.md)
+
+## A till with a small supply of change
+
+A shopkeeper starts the day with a float so the first customer can get
+change. A Funded Thing could keep a few small bearer tokens for much the
+same reason. It could give a visitor one credit immediately without
+exposing its operating balance or waiting for the mint to make change.
+
+The first proposed use is a CrowPanel running Chatterbox. A sponsor
+funds the display with Clear Brazil Inference Credits. Every time Pip or
+Kit produces a new paid reply, the device may offer **one credit to one
+nearby phone**. A visitor could use that credit to buy their own answer
+from a service that accepts it.
+
+Today the firmware supports inbound Bluetooth top-ups, paid turns over
+Wi-Fi and recovery of payment change. CrowPanel hardware validation is
+pending. Outbound delivery, OakGate reception from SmartThing, the float
+and the proposed Clear split endpoint remain future work. Existing
+Chatterbox sessions keep their current spending behaviour.
+
+## Two uses of one allowance
+
+With 123 credits in one token, a split for one gives **122 operating
+credits and one float credit**. The device still holds 123. If it buys
+a reply from the 122 and someone collects the separate credit, it ends
+with 121. With no collection it keeps 122, including the one in the float.
+
+A larger float could reduce the need to visit the mint between handoffs.
+The following example starts with 123 credits already on the device,
+possibly from several top-ups and consolidated change. Each Bluetooth
+top-up is still limited to 100 credits.
+
+| Event | Operating | Available float | Held for delivery | Device total |
+| --- | ---: | ---: | ---: | ---: |
+| Before preparation | 123 | 0 | 0 | 123 |
+| Prepare ten separate one-credit tokens | 113 | 10 | 0 | 123 |
+| Buy and display a reply | 112 | 10 | 0 | 122 |
+| A phone starts collecting | 112 | 9 | 1 | 122 |
+| OakGate confirms wallet credit | 112 | 9 | 0 | 121 |
+| Buy the next reply, nobody collects | 111 | 9 | 0 | 120 |
+| Refill to ten from operating funds | 110 | 10 | 0 | 120 |
+
+The total includes a held token at face value until reconciled. Exclude it
+from available funds immediately. The last row illustrates a manual refill.
+An example automatic policy would refill at two remaining tokens, up to ten.
+One ten-credit token cannot serve as ten independent handouts. For the
+first pilot, prepare **one** one-credit token at a time. A larger float
+requires repeated recoverable splits or a future batch operation and a
+measured flash storage budget.
+
+## What counts as a refresh?
+
+Use a newly settled, durably saved and displayed reply as the event.
+The ten-minute reading interval starts after display. Page turns, countdown
+updates, screen refreshes, wake-ups, resumed sessions and retries of the
+same purchase must never create another offer. A failed inference earns
+no offer. The offer closes when the next reply replaces it or distribution
+is stopped. An unclaimed token remains available for a later offer.
+Missed offers never accumulate.
+
+Distribution must be explicitly enabled by the owner with a per-turn amount,
+a total giveaway budget and a minimum operating balance. Keep the feature
+off by default. Pause stops new offers and turns. A top-up adds operating
+funds without silently raising the giveaway budget. A missing float skips
+the giveaway. It must never cause a second inference purchase. If the
+operating balance runs out, preserve the float and stop paid turns.
+
+## One credit, one handoff
+
+1. **Prepare.** While online and idle, lock an eligible operating token.
+   Persist the split intent and retry secret before contacting the pinned
+   mint. Verify both outputs and checkpoint them together. Keep the float
+   outside the active and reserve pool used by Clear402. Exclude every
+   held or quarantined proof from consolidation, refills and recovery.
+2. **Offer.** Bind one available token to the saved turn identifier.
+   The proposed screen shows **Collect 1 credit**. A visitor chooses
+   **Receive via Bluetooth** in OakGate. Serialize collection with purchases,
+   incoming top-ups and other transfers. Only one phone may claim the slot.
+3. **Match.** Show a short verification code on both screens. Require a
+   local confirmation before releasing value. Bind the authenticated,
+   encrypted transfer to the recipient session, mint, CMU, keyset, amount
+   and transfer identifier. Never advertise bearer data.
+4. **Hand over.** Persist the reservation and mark the turn as having
+   released value *before* sending any token bytes. The phone durably
+   records the token before acknowledging receipt and uses OakGate’s
+   existing acceptance checks. Only a verified wallet credit completes
+   the handoff. An acknowledgement of storage alone is insufficient.
+5. **Reconcile.** Persist the outcome once, update the budget and remove
+   the delivered token. A duplicate receipt or reboot cannot reopen the
+   same offer. Keep a minimal record without bearer secrets or a public
+   history of visitors.
+
+### When the link breaks
+
+Before any possible disclosure, a cancelled reservation can return to the
+float. After possible disclosure, a timeout, crash or lost receipt leaves
+the token unavailable. Recover the same transfer with the same recipient.
+Never give it to a second phone or send a replacement automatically.
+An unspent status check cannot rule out another copy. A spent status
+alone cannot prove which wallet received the credit. Unresolved transfers
+require reconciliation, even across app switches and restarts.
+
+A prepared token can cross Bluetooth without a live mint connection.
+The receiving phone needs connectivity to secure the notes in its wallet.
+New Chatterbox replies still need Wi-Fi. Mint-assisted splitting also
+requires trust in the mint, which creates both tokens. The device owner
+must accept physical loss and copying risks. One claim per turn limits
+dispensing frequency. It does not establish one claim per person.
+
+## Boundaries and pilot checks
+
+| Component | Responsibility |
+| --- | --- |
+| Clear | Exchange existing notes for disjoint payment and change tokens of equal combined value. |
+| SmartThing | Enforce the sponsor’s budget, schedule, storage limits and handoff state. |
+| OakGate | Receive the token, secure the credit in the wallet and confirm the outcome. |
+| Clear402 | Charge for inference and return change independently of the giveaway. |
+
+Start with disposable credits and one token. Test a collected turn, an
+unclaimed turn, two competing phones, a copied token, zero funds, a paused
+device and a failed reply. Interrupt power before and after each durable
+write, including loss of the wallet receipt. Replay each request and check
+that every proof belongs to at most one spendable pool. Confirm that
+paging, a Bluetooth top-up, an app switch and a restart cannot cause a
+duplicate handout. Regress existing Waveshare and CrowPanel payments with
+distribution disabled before enabling a pilot.

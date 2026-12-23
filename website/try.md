@@ -60,10 +60,15 @@ Give two friends a conversation starter. What would Pip and Kit say if
 they found a working telephone on the Moon? Each reply draws on your topic
 and the last thing the other speaker said.
 
-On a Waveshare with current firmware and a standalone session, run
+![Kit replying on CrowPanel with a wheel prompt for page two](assets/chatterbox-crowpanel.png)
+
+*CrowPanel software preview. Physical testing is pending.*
+
+On a board with current firmware and a standalone session, choose the command for your display.
 
 ```sh
 poetry run python tools/load.py --target waveshare --switch --mode chatterbox
+poetry run python tools/load.py --target crowpanel --switch --mode chatterbox
 ```
 
 **This authorizes one credit per turn, up to the full balance.** Confirm
@@ -71,9 +76,16 @@ the device and enter your topic. After ten minutes, Pip opens the conversation.
 You can unplug USB if the device has battery power and Wi-Fi.
 
 The countdown starts when the reply appears. You get ten full minutes before
-the next request. For longer replies, tap **Prev** or **Next** beside the
-page count. Paging costs nothing and leaves the countdown running.
-Tap **Pause** for more time and **Resume** to start a fresh ten-minute countdown.
+the next request. Paging costs nothing and leaves the countdown running.
+
+- **Waveshare** — Tap **Prev** or **Next** to change pages. Tap **Pause** or **Resume** to control the conversation.
+- **CrowPanel** — Turn the wheel to change pages. Press **OK** to pause or resume. Press **MENU** to see your balance, then **OK** to receive credits over Bluetooth.
+
+In OakGate, issue 1–100 Clear Brazil Inference Credits and choose **Send via Bluetooth**.
+Compare the pairing code, then check the amount and receipt on both devices
+before accepting on the board. Chatterbox uses Wi-Fi to pay Clear402 from the saved balance.
+
+Resuming starts a fresh ten-minute countdown.
 At zero, you can still page through the final reply.
 A Bluetooth refill starts a new ten-minute countdown after restart unless paused.
 If a payment needs review, resolve it before continuing.

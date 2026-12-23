@@ -188,3 +188,5 @@ void worldBrief(const String &text,const String &next,const String &credits,
   present();
 }
 }
+
+#include "paper_chat.h"

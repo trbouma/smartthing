@@ -265,7 +265,7 @@ def main():
     parser.add_argument(
         "--mode",
         choices=tuple(MODES),
-        help="Start Infinite Why (default), Infinite Haiku, Random Trivia, Chatterbox (Waveshare only), Block Monitor or scheduled World Brief (CrowPanel only). Resume uses the saved mode.",
+        help="Start Infinite Why (default), Infinite Haiku, Random Trivia, Chatterbox, Block Monitor or scheduled World Brief (CrowPanel only). Resume uses the saved mode.",
     )
     mode.add_argument(
         "--switch",
@@ -322,14 +322,12 @@ def main():
         display = port.readline().strip()
         verify_display(display, args.target)
         if selected == "chatterbox":
-            if display not in TARGETS["waveshare"]:
-                raise SystemExit("Chatterbox requires Waveshare firmware.")
             try:
                 exchange(port, {"cmd": "chatterbox"}, b"CHATTERBOX 600")
             except SystemExit as error:
-                raise SystemExit("Ten-minute Chatterbox unavailable. Check the port and update the Waveshare firmware.") from error
+                raise SystemExit("Ten-minute Chatterbox unavailable. Check the port and update the board firmware.") from error
             print("Chatterbox waits 10 minutes after displaying each reply and spends 1 Inference Credit per turn "
-                  "until empty, including after restart or top-up. Tap Pause to stop.")
+                  "until empty, including after restart or top-up. Use Pause to stop (OK on CrowPanel).")
         if selected == "blockmonitor":
             try:
                 exchange(port, {"cmd": "blockmonitor"}, b"BLOCKMONITOR 600")
