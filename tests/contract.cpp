@@ -34,8 +34,12 @@ int main(int argc,char** argv) {
   assert(assess(true)==Outcome::Settled);
   r["payment"]["change"]=1;
   assert(assess(true)==Outcome::Invalid);
+  t["change"]["max_tender"]=100;
   assert(contract::changeOffer(t.as<JsonVariantConst>(),100));
   assert(!contract::changeOffer(t.as<JsonVariantConst>(),101));
+  t["change"]["max_tender"]=2000;
+  assert(contract::changeOffer(t.as<JsonVariantConst>(),1000));
+  assert(!contract::changeOffer(t.as<JsonVariantConst>(),1001));
   t["change"]["max_tender"]=10;
   assert(!contract::changeOffer(t.as<JsonVariantConst>(),100));
   auto p=r["payment"];
@@ -51,6 +55,13 @@ int main(int argc,char** argv) {
     bad["payment"][field]="wrong";
     assert(contract::assess(bad.as<JsonVariantConst>(),true,100)==Outcome::Invalid);
   }
+  p["received"]=1000; p["change"]=999;
+  assert(contract::assess(r.as<JsonVariantConst>(),true,1000)==Outcome::Settled);
+  p["change"]=998;
+  assert(contract::assess(r.as<JsonVariantConst>(),true,1000)==Outcome::Invalid);
+  p["received"]=1001; p["change"]=1000;
+  assert(contract::assess(r.as<JsonVariantConst>(),true,1001)==Outcome::Invalid);
+  p["received"]=100;
   p["change"]=98;
   assert(split()==Outcome::Invalid);
   p["change"]=99;

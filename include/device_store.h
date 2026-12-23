@@ -9,7 +9,7 @@
 
 namespace device {
 inline bool validToken(const char *t,int amount,std::set<std::string> *held=nullptr) {
-  if (!t || strncmp(t,"cashuB",6) || strlen(t)>8192 || amount<1 || amount>100) return false;
+  if (!t || strncmp(t,"cashuB",6) || strlen(t)>8192 || amount<1 || amount>credit::maxTender) return false;
   String encoded(t+6);
   encoded.replace('-','+');
   encoded.replace('_','/');

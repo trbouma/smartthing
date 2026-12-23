@@ -196,7 +196,7 @@ bool restore() {
   const char *q=session["question"];
   balance=session["amount"] | -1;
   std::set<std::string> held;
-  if (!ssid || !pass || !t || !plain(q,380) || balance<0 || balance>100 ||
+  if (!ssid || !pass || !t || !plain(q,380) || balance<0 || balance>credit::maxTender ||
       (balance && (!device::validToken(t,balance,&held) || !contract::hexKey(session["key"]))) ||
       (!balance && *t)) return false;
   if (!session["mode"].isUnbound() && !validMode(session.as<JsonVariantConst>())) return false;
@@ -409,7 +409,7 @@ void load(char *data) {
       (local && (d["slot"].as<String>()!=session["slot"].as<String>() || (amount>0 && !device::validToken(t,amount)))) ||
       !ssid || !*ssid || strlen(ssid)>32 || !pass || strlen(pass)>63 ||
       !plain(q,380) || strcasestr(q,"cashuB") || strcasestr(q,"cashuA") || !plain(t,8192,true) ||
-      amount<0 || amount>100 || (amount>0)!=bool(*t) ||
+      amount<0 || amount>credit::maxTopUp || (amount>0)!=bool(*t) ||
       (pending && (!amount || (amount>1 && !contract::hexKey(saved)))) ||
       (*t && (!contract::hexKey(d["key"]) || strncmp(t,"cashuB",6) || strlen(t)<40 ||
        strspn(t,"0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-_=")!=strlen(t)))) {

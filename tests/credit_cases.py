@@ -5,9 +5,12 @@ import base64
 import cbor2
 from test_loader import TestBudget, example
 
-for amount in range(1, 101):
-    token = TestBudget.bundle([1 << bit for bit in range(7) if amount & (1 << bit)])
+for amount in range(1, 1001):
+    token = TestBudget.bundle([1 << bit for bit in range(10) if amount & (1 << bit)])
     print(amount, base64.urlsafe_b64decode(token[6:] + "===").hex())
+for invalid in (1001, 1024):
+    token = TestBudget.bundle([1 << bit for bit in range(11) if invalid & (1 << bit)])
+    print(-invalid, base64.urlsafe_b64decode(token[6:] + "===").hex())
 for token in (
     example(m="https://other.example"),
     example(u="sat"),

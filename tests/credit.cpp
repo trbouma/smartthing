@@ -26,6 +26,6 @@ int main() {
     } else assert(!valid(data.size(),-expected));
     ++tested;
   }
-  assert(tested>=105);
+  assert(tested>=1010);
   std::cout<<tested<<" token cases passed\n";
 }

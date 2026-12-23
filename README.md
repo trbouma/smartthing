@@ -529,12 +529,17 @@ active in the same encrypted checkpoint. The total includes every stored token.
 When Clear402 advertises multi-token change, the board sends the active
 token first and adds reserves in queue order. Each token must fit the
 remaining value and header limits. Oversized reserves stay in place and
-later smaller ones may still fit. For example, 45 active credits and a
-32-credit reserve buy a one-credit answer and become **one active token
-worth 76 credits**. A top-up or restart alone never buys an answer.
+later smaller ones may still fit. For example, 75 active credits and a
+50-credit reserve buy a one-credit answer and become **one active token
+worth 124 credits**. A top-up or restart alone never buys an answer.
 
-The maximum is nine tokens, 100 credits and 8,192 header bytes, including
-commas. Lower advertised limits take precedence. If batching is unavailable
+Each Bluetooth top-up or new USB load remains limited to **100 credits**.
+The board can save larger change and use it again after a restart. Keep
+this firmware or newer while the active token exceeds 100 credits.
+
+One payment can combine up to **1,000 Inference Credits** across at most
+nine tokens and 8,192 header bytes, including commas. Lower advertised
+limits take precedence. If batching is unavailable
 or no reserve fits, the active token pays alone. Tethered USB sessions
 keep using the Mac journal and one token. A one-credit payment without
 reserves still supports receipt polling.

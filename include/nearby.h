@@ -109,6 +109,7 @@ bool open() {
   mbedtls_platform_zeroize(key,32);
   if (!ok) return false;
   amount=plain[16];
+  if (!credit::topUp(amount)) return false;
   incoming=(const char*)plain.data()+17;
   memcpy(receipt,plain.data(),16);
   return incoming.length()==size-17 && device::validToken(incoming.c_str(),amount);

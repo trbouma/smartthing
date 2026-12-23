@@ -4,6 +4,8 @@ int main() {
   using namespace refill;
   assert(available(true,true));
   assert(!available(true,false) && !available(false,true));
+  assert(credit::topUp(1) && credit::topUp(100));
+  assert(!credit::topUp(0) && !credit::topUp(101) && !credit::topUp(255));
   Frame a;
   a.append(std::string("\x01\x01",2));
   for (int i=0;i<12;i++) a.append(std::string(20,'x'));

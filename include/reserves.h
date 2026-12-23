@@ -1,4 +1,5 @@
 #pragma once
+#include "credit_limits.h"
 #include <ArduinoJson.h>
 #include <cstring>
 #include <string>
@@ -26,7 +27,7 @@ inline bool fits(const JsonDocument &doc,size_t size) {
 }
 
 inline bool append(JsonDocument &doc,const char *token,int amount) {
-  if (!token || !*token || amount<1 || amount>100 || !fits(doc,strlen(token))) return false;
+  if (!token || !*token || !credit::topUp(amount) || !fits(doc,strlen(token))) return false;
   for (JsonVariantConst item:list(doc)) if (item["token"]==token) return false;
   if (doc["reserves"].isUnbound()) doc["reserves"].to<JsonArray>();
   JsonObject item=doc["reserves"].as<JsonArray>().add<JsonObject>();
@@ -52,7 +53,8 @@ bool restore(JsonDocument &doc,int active,Validate valid) {
   if (list(doc).size()>slots || used(doc)>bytes || (!active && list(doc).size())) return false;
   for (JsonVariantConst item:list(doc)) {
     auto t=item["token"].as<const char*>();
-    if (!t || !item["amount"].is<int>() || !valid(t,item["amount"].as<int>())) return false;
+    if (!t || !item["amount"].is<int>() || !credit::topUp(item["amount"].as<int>()) ||
+        !valid(t,item["amount"].as<int>())) return false;
   }
   return !doc.overflowed();
 }
@@ -66,7 +68,7 @@ bool promote(JsonDocument &doc,Text &next,int &amount,Validate valid) {
   JsonVariantConst first=queue[0];
   const char *t=first["token"].as<const char*>();
   int n=first["amount"] | 0;
-  if (!t || !valid(t,n)) return false;
+  if (!t || !credit::topUp(n) || !valid(t,n)) return false;
   next=t;
   if (next!=t) return false;
   amount=n;

@@ -1,4 +1,5 @@
 #pragma once
+#include "credit_limits.h"
 #include <cstring>
 #include <cstdint>
 #include <string>
@@ -33,7 +34,7 @@ struct Reader {
     if (!fields(n)) return false;
     while (n--) {
       if (!field(3,k) || !keys.insert(k).second) return false;
-      if (k=="a") { if (!size(0,a) || !a || a>100 || (a&(a-1))) return false; }
+      if (k=="a") { if (!size(0,a) || !a || a>maxTender || (a&(a-1))) return false; }
       else if (k=="s") { if (!field(3,s)) return false; }
       else if (k=="c") { if (!field(2,c)) return false; }
       else if (k=="d") { // Optional DLEQ data. No local signature verification.
@@ -47,7 +48,7 @@ struct Reader {
     if (!a || s.size()>512 || pos==std::string::npos || s[pos]=='[' || s[pos]=='{' ||
         !secrets.insert(s).second || c.size()!=33 || (c[0]!=2 && c[0]!=3)) return false;
     total+=a;
-    return total<=100;
+    return total<=maxTender;
   }
   bool group(unsigned &total,std::set<std::string> &secrets) {
     unsigned n,len;

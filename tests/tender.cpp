@@ -112,5 +112,28 @@ int main(int argc,char** argv) {
   tender::checkpoint(session,plan.mask);
   assert(tender::restore(session,mask) && mask==255 && tender::consume(session,mask));
   assert(reserves::list(session).size()==0);
+  // A previous consolidated payment left 200 active. All eight refills fit.
+  session["amount"]=200;
+  terms["change"]["max_tender"]=1000;
+  for (unsigned i=0;i<8;i++) assert(reserves::append(session,("reserve"+std::to_string(i)).c_str(),100));
+  assert(select(-1,200) && plan.count==9 && plan.amount==1000 && plan.mask==255);
+  const auto original=header();
+  tender::checkpoint(session,plan.mask);
+  session=reboot(session);
+  assert(tender::restore(session,mask) && mask==255);
+  assert(select(mask,200) && header()==original);
+  terms["change"]["max_tender"]=100;
+  assert(!select(mask,200) && !select(-1,200));
+  terms["change"]["max_tender"]=1000;
+  assert(select(mask,200) && tender::consume(session,plan.mask));
+  assert(reserves::total(session)==0);
+  assert(!reserves::append(session,"bad",101));
+  assert(reserves::append(session,"one",1));
+  assert(select(-1,999) && plan.amount==1000 && plan.count==2);
+  assert(select(-1,1000) && plan.count==1);
+  assert(!select(-1,1001));
+  session["reserves"][0]["amount"]=101;
+  assert(!select(-1,200));
+  assert(!reserves::restore(session,200,[](const char*,int){return true;}));
   std::cout<<"Combined tender, boundaries, skipped reserves and interrupted retry passed\n";
 }

@@ -14,7 +14,7 @@ struct Plan {
 
 inline bool choose(JsonVariantConst terms, const JsonDocument &doc, const char *token,
                    int amount, int required, Plan &out) {
-  if (!token || amount<0 || amount>100 || required < -1 || required>255) return false;
+  if (!token || amount<0 || amount>credit::maxTender || required < -1 || required>255) return false;
   Plan plan;
   plan.amount=amount;
   plan.length=strlen(token);
@@ -28,7 +28,7 @@ inline bool choose(JsonVariantConst terms, const JsonDocument &doc, const char *
       if (bit>128) return false;
       int n=item["amount"] | 0;
       const char *value=item["token"];
-      if (n<1 || n>100 || !value || !*value) return false;
+      if (!credit::topUp(n) || !value || !*value) return false;
       size_t size=plan.length+1+strlen(value);
       if ((required<0 || (unsigned(required)&bit)) && plan.count<unsigned(maxTokens) &&
           size<=8192 && size<=size_t(maxBytes) && contract::changeOffer(terms,plan.amount+n)) {

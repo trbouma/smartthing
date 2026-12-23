@@ -1,4 +1,5 @@
 #pragma once
+#include "credit_limits.h"
 #include <ArduinoJson.h>
 #include <cstring>
 
@@ -22,12 +23,12 @@ inline bool hexKey(const char *s) {
   return s && strlen(s)==64 && strspn(s,"0123456789abcdef")==64;
 }
 inline bool changeOffer(JsonVariantConst t, int amount) {
-  return amount>=2 && amount<=100 && t["change"]["max_tender"].is<int>() &&
+  return amount>=2 && amount<=credit::maxTender && t["change"]["max_tender"].is<int>() &&
     t["change"]["max_tender"].as<int>()>=amount && hexKey(t["change"]["quote"]);
 }
 inline bool validChange(JsonVariantConst p, int amount, const char *original) {
   const char *next=p["change_token"];
-  return amount>1 && amount<=100 && p["mint"]=="https://brazil-mint.safebox.dev" &&
+  return amount>1 && amount<=credit::maxTender && p["mint"]=="https://brazil-mint.safebox.dev" &&
     p["unit"]=="cmu-008057f10479383f" &&
     p["keyset"]=="01cce3f368fe30d2557424c024ad6f6d5320f7934129c7d6b914fd9e2e5e3354e7" &&
     p["received"].is<int>() && p["received"]==amount &&
