@@ -9,7 +9,8 @@ hide:
 <div>
 <p class="eyebrow">SmartThing &nbsp; / &nbsp; Mainstay</p>
 <h1>Give a thing an allowance.<br>Let it buy intelligence.</h1>
-<p>Ask a question. Read the answer. Press <strong>Why?</strong> to go one step deeper. SmartThing pays one credit for each new answer and keeps the change for the next one.</p>
+<p><strong>A device can possess purchasing power simply by holding a token.</strong></p>
+<p>Give SmartThing a ten-credit token. It spends one credit on a haiku and keeps the other nine in a new token. No wallet app needed on the device.</p>
 <a class="md-button md-button--primary" href="milestone-001/">Explore Funded Things</a>
 <a class="md-button" href="try/">Try the prototype</a>
 </div>

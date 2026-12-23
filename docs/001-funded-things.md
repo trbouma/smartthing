@@ -4,13 +4,21 @@
 
 [Visitor overview](../website/milestone-001.md) · [Build and recovery guide](../README.md) · [Clear402 walletless funded agents](https://trbouma.github.io/clear402/milestone-006/)
 
+## The principle
+
+**A device can possess purchasing power simply by holding a token.**
+
+A Cashu bearer token gives its holder the ability to spend the value it
+represents wherever that token is accepted. SmartThing uses this property
+to buy an answer without running a wallet on the ESP32. The device presents
+the token to Clear402, checks the receipt and saves any change as a new
+token. That change can fund the next purchase.
+
 ## The milestone
 
-A person can hand someone a device with a finite budget for AI requests.
-The device can carry that value, purchase an answer, save the change and
-receive more value from a nearby phone. The recipient does not need an
-account with the model provider. The person who funds the device can walk
-away with their phone.
+A person can give a pocket display a finite budget for AI requests over
+Bluetooth and walk away with their phone. The display can spend that
+budget over Wi-Fi without a model-provider account or API key of its own.
 
 This extends the funded agent pattern into a physical object. The first
 application is a pocket display. A button press or an explicitly enabled

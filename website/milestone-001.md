@@ -6,10 +6,16 @@ description: Follow ten credits through a working prototype that buys AI answers
 
 **22 December 2026 · Working prototype**
 
-Imagine handing a child a pocket-sized question box before a museum visit.
-It has ten credits. They can spend all ten exploring why a dinosaur had
-feathers, or save some for the trip home. They never have to sign in to
-an AI service. When the box runs out, you decide whether to add more.
+**A device can possess purchasing power simply by holding a token.**
+
+Imagine sending a ten-credit token from your phone to a pocket-sized
+question box before handing it to a child at a museum. You can put your
+phone away. The box has its own allowance.
+
+The child can spend all ten credits exploring why a dinosaur had feathers,
+or save some for the trip home. The box pays for each answer with the
+token and keeps the change for the next question. It needs no wallet app,
+and the child never has to sign in to an AI service.
 
 That museum visit is an example. The device behind it is real.
 
