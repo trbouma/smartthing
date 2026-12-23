@@ -78,6 +78,22 @@ class Standalone(unittest.TestCase):
                 self.port.lines[1] = display
                 self.test_usb_load_then_disconnect()
 
+    def test_explicit_target_matches(self):
+        for display, target in ((b"DISPLAY V1", "waveshare"), (b"DISPLAY V2", "waveshare"),
+                                (b"DISPLAY CROWPANEL", "crowpanel")):
+            with self.subTest(display=display):
+                self.port = Port()
+                self.port.lines[1] = display
+                self.exercise(["--target", target], ["test-ssid", ""], ["test-password"])
+
+    def test_wrong_target_stops_before_session_access(self):
+        for display, target in ((b"DISPLAY V2", "crowpanel"), (b"DISPLAY CROWPANEL", "waveshare")):
+            self.port = Port()
+            self.port.lines[1] = display
+            with self.assertRaisesRegex(SystemExit, "Target mismatch"):
+                self.exercise(["--target", target, "--fund"], [], [])
+            self.assertEqual(self.port.sent, [{"cmd": "hello"}])
+
     def test_unknown_display_stops_before_loading(self):
         self.port.lines[1] = b"DISPLAY UNKNOWN"
         with self.assertRaisesRegex(SystemExit, "display"):

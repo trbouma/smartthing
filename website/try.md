@@ -17,7 +17,7 @@ connect the board by USB and run the following commands.
 
 ```sh
 poetry install
-poetry run python tools/load.py --standalone
+poetry run python tools/load.py --target waveshare --standalone
 ```
 
 Enter the Wi-Fi details and a question at the prompts. On the board choose

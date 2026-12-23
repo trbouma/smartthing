@@ -82,7 +82,10 @@ device. Only read-only USB queries run before confirmation.
 
 For recovery, the mode comes from the encrypted journal after confirmation.
 Moving a Mac journal to the board still requires the separate `MOVE` prompt.
-This check applies to the loader. PlatformIO firmware uploads are separate.
+Add `--target waveshare` (V1 or V2) or `--target crowpanel` to require a
+matching display report before any session access. Without it, the existing
+automatic identification and confirmation still apply. Use `--port` to
+choose the physical device when more than one is attached.
 
 ## Choose a mode
 
@@ -91,11 +94,12 @@ from the repository root. Switching starts a fresh chain and replaces the last
 response. Wi-Fi and the current credit balance stay on the board.
 
 ```sh
-poetry run python tools/load.py --switch --mode haiku
-poetry run python tools/load.py --switch --mode why
+poetry run python tools/load.py --target waveshare --switch --mode haiku
+poetry run python tools/load.py --target crowpanel --switch --mode trivia
 ```
 
-Enter an opening image or question. Return chooses the default, “The first
+Either board can run `why`, `haiku` or `trivia` without reflashing.
+World Brief (`brief`) requires CrowPanel. For Why or Haiku, enter an opening image or question. Return chooses the default, “The first
 snow of winter” for Haiku. Tap **Check offer**, then **Write haiku** or
 **Answer** to buy the first response. Each subsequent paid tap costs one
 credit. Haiku requests three lines in a 5–7–5 pattern. The model may vary
@@ -321,30 +325,49 @@ out of prompts. Tethered sessions use RAM on the board.
 
 ## Build and install
 
-After the Poetry setup, compile the firmware without writing to the board.
+Choose the physical board with `flash.py`. Choose the app mode later with
+`load.py`. To build and validate the firmware without opening a USB port, run
 
 ```sh
-poetry run pio run                        # Waveshare only
-poetry run pio run -e crowpanel-check     # CrowPanel display and key test
-poetry run pio run -e crowpanel           # CrowPanel application
+poetry run python tools/flash.py --target waveshare --build-only
+poetry run python tools/flash.py --target crowpanel --build-only
 ```
 
-**Use the matching firmware and flash layout.** Disconnect the other board
-before uploading. Use `poetry run pio device list` to identify the port.
-If both boards are connected for normal use, pass `--port` to `tools/load.py`.
-Never clone a funded device or load its token onto a second device.
+### Update an existing SmartThing
+
+Finish any payment, recovery or USB session first. Keep a private full flash
+backup outside the repository. Never clone a funded device or load its token
+onto another device. Use `poetry run pio device list` to find the USB path.
+With multiple boards or a USB bridge, add `--port` and the exact path to
+both tools. Run only the matching command.
+
+```sh
+poetry run python tools/flash.py --target waveshare
+poetry run python tools/flash.py --target crowpanel
+```
+
+Check the reported display and port. The first confirmation restarts the
+board into the bootloader, clearing RAM. The second authorizes writing after
+the ESP32-S3, flash size and partition layout checks. An upgrade writes the
+boot selection data and app0 only. The tool compares the recovery partition
+checksum before and after writing, then checks the running display and status.
+If verification fails, keep the backup and investigate before loading credits.
+Restarting resets the hourly Trivia countdown.
+
+### First installation
+
+For an unfunded factory or diagnostic board, verify the physical model and
+back up the original flash first. Add `--first-install` to the matching
+command above. This also installs the bootloader and partition table. Chip
+and capacity alone cannot identify a panel. A recognized SmartThing, an
+incompatible SmartThing layout or a nonblank recovery area stops installation.
+Never use this flag to bypass a failed upgrade. Follow the CrowPanel checks below
+before funding that board.
 
 ### Waveshare
 
-
-Before replacing firmware, verify the correct USB port and preserve a
-private full flash backup. This 16 MB flash / 8 MB octal PSRAM target
-uses a custom partition table. The journal occupies 256 KiB at 0xc90000. Upload replaces the bootloader, partition
-table and application. Keep the flash backup outside the repository.
-
-```sh
-poetry run pio run -e smartthing -t upload --upload-port /dev/cu.usbmodem101
-```
+The 16 MB flash / 8 MB octal PSRAM target reserves 256 KiB at `0xc90000`
+for its recovery journal.
 
 See [Waveshare board documentation](https://docs.waveshare.com/ESP32-S3-Touch-AMOLED-1.8)
 and [vendor examples](https://github.com/waveshareteam/ESP32-S3-Touch-AMOLED-1.8).
@@ -360,16 +383,17 @@ The trust anchor is ISRG Root X1. Recheck the chain if TLS fails.
    uploading anything. Both CrowPanel builds use `partitions-crowpanel.csv`
    with a 256 KiB session partition at `0x7b0000`. Uploading replaces the
    bootloader, partition table and app even for the hardware check.
-2. With only this board attached, set `PORT` to its actual port. Run
+2. The raw diagnostic upload bypasses the application safety checks.
+   Use it only on an unfunded new board. With only this board attached, set `PORT` to its actual port. Run
    `poetry run pio run -e crowpanel-check -t upload --upload-port "$PORT"`.
    Check orientation, both screen halves, the center seam and all three lines
    of the poem. Verify OK, MENU, both wheel directions and EXIT. Hold OK to
    check for repeats. Check repeated partial refreshes and the periodic full
    refresh. The diagnostic deliberately does not accept loader commands.
 3. Once the screen and keys work, run
-   `poetry run pio run -e crowpanel -t upload --upload-port "$PORT"`.
+   `poetry run python tools/flash.py --target crowpanel --first-install --port "$PORT"`.
    Confirm the welcome screen, then try
-   `poetry run python tools/load.py --port "$PORT" --standalone` on the empty
+   `poetry run python tools/load.py --target crowpanel --port "$PORT" --standalone` on the empty
    device. Press OK for **Check offer**. Confirm the unpaid result and restart
    before considering a small test budget. Leave hourly spending off.
 

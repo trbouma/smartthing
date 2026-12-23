@@ -16,8 +16,10 @@ import serial
 from serial.tools.list_ports import comports
 
 if __package__:
+    from .targets import DISPLAYS, TARGETS, verify_display
     from .journal import DEFAULT_PATH, Journal, random_topic
 else:
+    from targets import DISPLAYS, TARGETS, verify_display
     from journal import DEFAULT_PATH, Journal, random_topic
 
 MINT = "https://brazil-mint.safebox.dev"
@@ -155,11 +157,6 @@ def opening(mode):
     return question
 
 
-DISPLAYS = {
-    b"DISPLAY V1": "Waveshare AMOLED 1.8 V1",
-    b"DISPLAY V2": "Waveshare AMOLED 1.8 V2",
-    b"DISPLAY CROWPANEL": "CrowPanel E-Paper 5.79",
-}
 MODES = {
     "why": "Infinite Why",
     "haiku": "Infinite Haiku",
@@ -225,6 +222,10 @@ def main():
     parser.add_argument(
         "--port",
         help="USB serial port (defaults to the sole Espressif USB JTAG device)",
+    )
+    parser.add_argument(
+        "--target", choices=TARGETS,
+        help="Require matching SmartThing firmware on the selected USB port.",
     )
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument(
@@ -307,8 +308,7 @@ def main():
         time.sleep(1)
         exchange(port, {"cmd": "hello"}, b"SMARTTHING/3")
         display = port.readline().strip()
-        if display not in DISPLAYS:
-            raise SystemExit("Check the display and restart the board.")
+        verify_display(display, args.target)
         if selected == "brief":
             if display != b"DISPLAY CROWPANEL":
                 raise SystemExit("World Brief requires CrowPanel firmware.")
