@@ -135,6 +135,8 @@ def supervise(port, journal):
 
 
 def opening(mode):
+    if mode == "blockmonitor":
+        return "Latest Bitcoin block from mempool.space"
     if mode == "brief":
         return "World Brief at 06:00, noon and 18:00. One Inference Credit per edition."
     if mode == "trivia":
@@ -162,6 +164,7 @@ MODES = {
     "haiku": "Infinite Haiku",
     "trivia": "Random Trivia",
     "brief": "World Brief",
+    "blockmonitor": "Block Monitor",
 }
 
 
@@ -256,8 +259,8 @@ def main():
     )
     parser.add_argument(
         "--mode",
-        choices=("why", "haiku", "trivia", "brief"),
-        help="Start Infinite Why (default), Infinite Haiku, Random Trivia or scheduled World Brief (CrowPanel only). Resume uses the saved mode.",
+        choices=("why", "haiku", "trivia", "brief", "blockmonitor"),
+        help="Start Infinite Why (default), Infinite Haiku, Random Trivia, Block Monitor or scheduled World Brief (CrowPanel only). Resume uses the saved mode.",
     )
     mode.add_argument(
         "--switch",
@@ -274,6 +277,8 @@ def main():
         help="World Brief schedule zone (default America/Toronto).",
     )
     args = parser.parse_args()
+    if args.mode == "blockmonitor" and (args.fund or args.resume or not (args.standalone or args.switch)):
+        parser.error("Block Monitor requires --standalone or --switch, without --fund or --resume")
     if args.timezone and args.mode != "brief":
         parser.error("--timezone requires --mode brief")
     if args.mode == "brief" and (args.resume or not (args.switch or args.standalone)):
@@ -290,7 +295,7 @@ def main():
             "Automatic trivia costs 1 credit per hour until the balance reaches zero."
         )
     if args.switch and not args.mode:
-        parser.error("--switch requires --mode why, haiku, trivia or brief")
+        parser.error("--switch requires --mode why, haiku, trivia, brief or blockmonitor")
     if args.mode and (args.wifi or args.forget):
         parser.error("--mode cannot be used with --wifi or --forget")
     selected = args.mode or "why"
@@ -309,6 +314,12 @@ def main():
         exchange(port, {"cmd": "hello"}, b"SMARTTHING/3")
         display = port.readline().strip()
         verify_display(display, args.target)
+        if selected == "blockmonitor":
+            try:
+                exchange(port, {"cmd": "blockmonitor"}, b"BLOCKMONITOR 600")
+            except SystemExit as error:
+                raise SystemExit("Block Monitor unavailable. Check the firmware and USB port.") from error
+            print("Free public Bitcoin data from mempool.space every 10 minutes.")
         if selected == "brief":
             if display != b"DISPLAY CROWPANEL":
                 raise SystemExit("World Brief requires CrowPanel firmware.")
@@ -335,7 +346,7 @@ def main():
         if args.switch:
             if selected == "trivia":
                 exchange(port, {"cmd": "trivia"}, b"TRIVIA hourly")
-            elif selected != "brief":
+            elif selected not in ("brief", "blockmonitor"):
                 exchange(port, {"cmd": "modes"}, b"MODES why haiku")
             print(
                 "Starting a new chain replaces the last response. Your balance stays on the device."
@@ -346,6 +357,9 @@ def main():
             if args.hourly:
                 switch["hourly"] = True
             exchange(port, switch, b"LOADED")
+            if selected == "blockmonitor":
+                print("Block Monitor saved. Updates start automatically.")
+                return
             if selected == "brief":
                 print("World Brief saved. Press OK for Brief Now.")
                 return

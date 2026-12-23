@@ -2,6 +2,7 @@
 #include <Arduino.h>
 #include <string>
 #include "controls.h"
+#include "blockmonitor.h"
 
 namespace panel {
 bool refillLink=false, standaloneHeader=false, backLink=false;

@@ -1,5 +1,6 @@
 #include <Arduino.h>
 #include "gateway.h"
+#include "block_feed.h"
 #include "panel.h"
 #include "device_store.h"
 #include "modes.h"
@@ -30,6 +31,11 @@ constexpr bool supportsBrief=true;
 #else
 constexpr bool supportsBrief=false;
 #endif
+bool monitor=false;
+blockmonitor::Block latest;
+blockmonitor::Schedule blockSchedule;
+uint32_t monitorStart=0;
+String blockStatus;
 bool world=false,clockShown=false;
 String edition,cutoff,zone;
 int queuedBrief=0;
@@ -49,10 +55,18 @@ String nextBrief() {
   return String(brief::next(localClock()))+" "+(zone=="UTC"?"UTC":"Toronto");
 }
 bool validMode(JsonVariantConst d) {
-  return d["mode"]=="why" || d["mode"]=="haiku" || d["mode"]=="trivia" ||
+  return d["mode"]=="blockmonitor" || d["mode"]=="why" || d["mode"]=="haiku" || d["mode"]=="trivia" ||
     (supportsBrief && d["mode"]=="brief" && brief::supported(d["timezone"]));
 }
 void selectMode(JsonVariantConst config) {
+  monitor=config["mode"]=="blockmonitor";
+  if (monitor) {
+    latest={};
+    blockSchedule={};
+    monitorStart=millis();
+    blockStatus="Connecting...";
+    configTime(0,0,"time.cloudflare.com","pool.ntp.org");
+  }
   world=supportsBrief && config["mode"]=="brief";
   edition=cutoff="";
   queuedBrief=0;
@@ -68,8 +82,8 @@ void selectMode(JsonVariantConst config) {
   triviaSchedule.start(millis());
 }
 
-const char *modeTitle() { return world?"World Brief":trivia?"Random Trivia":haiku?"Infinite Haiku":"Infinite Why"; }
-const char *modeName() { return world?"brief":trivia?"trivia":haiku?"haiku":"why"; }
+const char *modeTitle() { return monitor?"Block Monitor":world?"World Brief":trivia?"Random Trivia":haiku?"Infinite Haiku":"Infinite Why"; }
+const char *modeName() { return monitor?"blockmonitor":world?"brief":trivia?"trivia":haiku?"haiku":"why"; }
 void showAnswer();
 void pauseSession();
 
@@ -101,6 +115,35 @@ String funds() {
   return String(balance+reserve())+(balance+reserve()==1?" credit left":" credits left")+(hourly && balance?" / 1 per hr":"");
 }
 
+String utcStamp(time_t stamp,const char *format) {
+  tm utc{};
+  char buf[32]={};
+  if (gmtime_r(&stamp,&utc)) strftime(buf,sizeof(buf),format,&utc);
+  return String(buf);
+}
+
+void showBlock() {
+  panel::countdownSeconds=0;
+  panel::breakdown="";
+  panel::refillLink=canRefill();
+  panel::blockScreen(latest,utcStamp(latest.timestamp,"%Y-%m-%d %H:%M UTC"),blockStatus);
+}
+
+void updateBlock() {
+  const uint32_t now=millis();
+  if (!blockSchedule.due(now)) return;
+  bool online=WiFi.status()==WL_CONNECTED && time(nullptr)>=1767225600;
+  if (!online && !blockSchedule.started && now-monitorStart<30000) return;
+  blockSchedule.mark(now);
+  if (online && blockmonitor::fetch(latest)) {
+    blockStatus=utcStamp(time(nullptr),"Checked %H:%M UTC");
+  } else {
+    blockStatus=latest.height?"Stale / retry in 10 min":"Offline / retry in 10 min";
+    if (WiFi.status()!=WL_CONNECTED) WiFi.reconnect();
+  }
+  showBlock();
+}
+
 void showBrief(const String &notice="") {
 #ifdef SMARTTHING_CROWPANEL
   stage=answer.length()?Stage::Done:Stage::Ready;
@@ -111,6 +154,7 @@ void showBrief(const String &notice="") {
 }
 
 void welcome() {
+  monitor=false;
   world=false;
   panel::refillLink=false;
   panel::standaloneHeader=false;
@@ -126,6 +170,7 @@ bool plain(const char *s, size_t limit, bool empty=false) {
 }
 
 void makeBody() {
+  if (monitor) { body=""; return; }
   if (world) {
     body=brief::body(edition.c_str()).c_str();
     return;
@@ -155,6 +200,7 @@ bool restore() {
       (balance && (!device::validToken(t,balance,&held) || !contract::hexKey(session["key"]))) ||
       (!balance && *t)) return false;
   if (!session["mode"].isUnbound() && !validMode(session.as<JsonVariantConst>())) return false;
+  if (session["mode"]=="blockmonitor" && session["phase"]!="ready") return false;
   selectMode(session.as<JsonVariantConst>());
   if (world) {
     if (session["phase"]=="poll" || !session["briefSlot"].is<int>()) return false;
@@ -190,7 +236,8 @@ bool restore() {
   } else if (session["phase"]=="answer" && answer.length()) showAnswer();
   else if (session["phase"]=="ready") {
     stage=Stage::Ready;
-    if (world) showBrief();
+    if (monitor) showBlock();
+    else if (world) showBrief();
     else draw(modeTitle(),question.substring(0,160),"Check offer",funds());
   } else return false;
   return true;
@@ -257,6 +304,10 @@ void load(char *data) {
     Serial.println("BRIEF 1");
     return;
   }
+  if (d["cmd"]=="blockmonitor") {
+    Serial.println("BLOCKMONITOR 600");
+    return;
+  }
   if (d["cmd"]=="trivia") {
     Serial.println("TRIVIA hourly");
     return;
@@ -266,7 +317,7 @@ void load(char *data) {
     return;
   }
   if (d["cmd"]=="schedule") {
-    Serial.println(world && standalone?"BRIEF 06 12 18":hourly && standalone && balance?"HOURLY":"MANUAL");
+    Serial.println(monitor?"BLOCKMONITOR 600":world && standalone?"BRIEF 06 12 18":hourly && standalone && balance?"HOURLY":"MANUAL");
     return;
   }
   if (d["cmd"]=="modes") {
@@ -295,6 +346,7 @@ void load(char *data) {
     if (!checkpoint("ready")) { Serial.println("REJECT"); return rejectStorage(); }
     stage=Stage::Ready;
     Serial.println("LOADED");
+    if (monitor) return showBlock();
     if (world) return showBrief();
     draw(modeTitle(),question,"Check offer",funds());
     return;
@@ -346,6 +398,9 @@ void load(char *data) {
   bool pending=d["pending"] | false;
   const char *saved=d["quote"] | "";
   bool local=d["standalone"] | false;
+  if (d["mode"]=="blockmonitor" && (!local || amount || pending || !d["answer"].isUnbound())) {
+    Serial.println("REJECT"); return;
+  }
   if (d["mode"]=="brief" && (!local || pending || !d["answer"].isUnbound())) {
     Serial.println("REJECT"); return;
   }
@@ -389,6 +444,7 @@ void load(char *data) {
   Serial.println("LOADED");
   if (standalone && answer.length()) { page=0; return showAnswer(); }
   stage=pending?Stage::Retry:Stage::Ready;
+  if (monitor) return showBlock();
   if (world) return showBrief();
   draw(pending?"Recover":modeTitle(),question.substring(0,160),
        pending?"Resume purchase":"Check offer",standalone || balance?funds():"No token loaded");
@@ -530,6 +586,7 @@ void waitForReceipt() {
 }
 
 void check(bool paid) {
+  if (monitor) return;
   panel::refillLink=false;
   bool retry=stage==Stage::Retry;
   const time_t manualStart=world && paid && stage==Stage::Review ? time(nullptr) : 0;
@@ -640,7 +697,8 @@ void showFunds() {
 
 void hideFunds() {
   showingFunds=false;
-  if (stage==Stage::Done) showAnswer();
+  if (monitor) showBlock();
+  else if (stage==Stage::Done) showAnswer();
   else if (world) showBrief();
   else draw(modeTitle(),question.substring(0,160),"Check offer",funds());
 }
@@ -730,6 +788,14 @@ void loop() {
     if (input.action==Action::Primary && millis()-fundsTime>=700) {
       if (room() && canRefill()) return beginNearby();
       return hideFunds();
+    }
+    delay(20);
+    return;
+  }
+  if (monitor) {
+    if (standalone && storageReady && stage==Stage::Ready) {
+      if (!input.wakeOnly && input.action==Action::Header) return showFunds();
+      updateBlock();
     }
     delay(20);
     return;

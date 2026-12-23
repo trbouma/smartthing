@@ -119,6 +119,20 @@ void draw(const String& title,const String& message,const String& action="",
   present();
 }
 
+void blockScreen(const blockmonitor::Block &b,const String &mined,const String &status) {
+  frame("Bitcoin Block Monitor","",status);
+  if (b.height) {
+    label(18,62,6,"#"+String(b.height));
+    label(18,131,2,mined);
+    label(18,166,2,"Hash ..."+String(b.suffix));
+    label(400,63,3,String(b.transactions)+" transactions");
+    label(400,111,3,String(b.bytes)+" bytes");
+    label(400,159,3,String(b.weight)+" WU");
+  } else center(108,"Latest Bitcoin block",3);
+  label(452,230,2,"mempool.space / 10 min");
+  present();
+}
+
 void drawFunds(int balance,int reserve,size_t count,size_t slots,bool room) {
   frame("Credits",room?"Receive via Bluetooth":"Back",room?"Clear Brazil":"Reserve full");
   label(18,70,3,"Active   "+String(balance));

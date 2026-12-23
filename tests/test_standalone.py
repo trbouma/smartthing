@@ -203,6 +203,33 @@ class Standalone(unittest.TestCase):
             self.exercise(["--switch", "--mode", "why", "--hourly"], [], [])
         self.assertFalse(self.port.sent)
 
+    def test_blockmonitor_switch_both_boards(self):
+        for display in (b"DISPLAY V1", b"DISPLAY V2", b"DISPLAY CROWPANEL"):
+            self.port = Port()
+            self.port.lines[1:3] = [display, b"BLOCKMONITOR 600"]
+            packet = self.exercise(["--switch", "--mode", "blockmonitor"], [], [])
+            self.assertEqual(packet["mode"], "blockmonitor")
+            self.assertEqual(set(packet), {"cmd", "mode", "question"})
+            self.assertEqual([p["cmd"] for p in self.port.sent],
+                             ["hello", "blockmonitor", "status", "balances", "switch"])
+
+    def test_blockmonitor_empty_setup(self):
+        self.port.lines.insert(2, b"BLOCKMONITOR 600")
+        packet = self.exercise(["--mode", "blockmonitor"], ["test-ssid"], ["test-password"])
+        self.assertTrue(packet["standalone"])
+        self.assertEqual(packet["amount"], 0)
+        self.assertEqual(packet["token"], "")
+
+    def test_blockmonitor_requires_firmware_and_excludes_payment(self):
+        for flag in ("--fund", "--resume", "--hourly"):
+            with self.assertRaises(SystemExit), patch("sys.stderr", io.StringIO()):
+                self.exercise(["--mode", "blockmonitor", flag], [], [])
+        self.assertFalse(self.port.sent)
+        self.port.lines[2] = b"REJECT"
+        with self.assertRaisesRegex(SystemExit, "firmware"):
+            self.exercise(["--mode", "blockmonitor"], [], [])
+        self.assertEqual(self.port.sent, [{"cmd": "hello"}, {"cmd": "blockmonitor"}])
+
     def test_brief_requires_crowpanel(self):
         with self.assertRaisesRegex(SystemExit, "CrowPanel"):
             self.exercise(["--mode", "brief", "--fund"], [], [])

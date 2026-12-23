@@ -98,7 +98,7 @@ poetry run python tools/load.py --target waveshare --switch --mode haiku
 poetry run python tools/load.py --target crowpanel --switch --mode trivia
 ```
 
-Either board can run `why`, `haiku` or `trivia` without reflashing.
+Either board with current firmware can run `why`, `haiku`, `trivia` or `blockmonitor` without reflashing.
 World Brief (`brief`) requires CrowPanel. For Why or Haiku, enter an opening image or question. Return chooses the default, “The first
 snow of winter” for Haiku. Tap **Check offer**, then **Write haiku** or
 **Answer** to buy the first response. Each subsequent paid tap costs one
@@ -110,6 +110,35 @@ without `--standalone`. New sessions default to Why. Use `--resume` without
 a mode for a Mac journal. The board and journal remember the mode, and older
 sessions resume in Why. Finish any pending payment before switching.
 A switch does not require a new token or make a paid request.
+
+## Block Monitor
+
+Both boards can show the latest Bitcoin block for free. The device fetches
+[recent blocks from mempool.space](https://mempool.space/api/blocks) over
+HTTPS at startup and every ten minutes. Each snapshot shows block height,
+block time in UTC, transaction count, size in bytes, weight in weight units
+and the last twelve characters of the block hash. **Checked** is the time
+of the last successful refresh. Multiple blocks may arrive between checks,
+or the same block may still be the latest.
+
+[Update the firmware](#build-and-install) once. To switch an idle standalone
+device using its saved Wi-Fi, choose the matching target.
+
+```sh
+poetry run python tools/load.py --target waveshare --switch --mode blockmonitor
+poetry run python tools/load.py --target crowpanel --switch --mode blockmonitor
+```
+
+For an empty device, replace `--switch` with `--standalone` and enter Wi-Fi
+details. No token or API key is needed. A switch replaces the previous answer
+and stops scheduled purchases. Active and reserve credits remain available.
+Finish any pending payment first. Block Monitor sends no payment information
+and the public service can see the device's outgoing IP address.
+
+If a refresh fails, the last snapshot stays on screen marked **Stale**.
+The device retries on its next ten-minute check. Block data lives in RAM,
+so a restart needs Wi-Fi and network time for the first snapshot. Block
+Monitor uses the Sectigo R46 root separately from the Clear402 trust anchor.
 
 ## World Brief on CrowPanel
 
@@ -409,6 +438,7 @@ The offer check uses only public data. The consolidation test uses synthetic tok
 
 ```sh
 poetry run python -m unittest discover -s tests
+clang++ -std=c++17 -Iinclude -I.pio/libdeps/smartthing/ArduinoJson/src tests/blockmonitor.cpp -o .pio/check-blockmonitor && .pio/check-blockmonitor
 clang++ -std=c++17 -Iinclude tests/controls.cpp -o .pio/check-controls && .pio/check-controls
 clang++ -std=c++17 -Iinclude tests/modes.cpp -o .pio/check-modes && .pio/check-modes
 clang++ -std=c++17 -Iinclude -I.pio/libdeps/smartthing/ArduinoJson/src tests/reserves.cpp -o .pio/check-reserves && .pio/check-reserves

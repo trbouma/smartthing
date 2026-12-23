@@ -210,6 +210,27 @@ Input input() {
   return {touchAction(x,y),touched,idle(y)};
 }
 
+void blockScreen(const blockmonitor::Block &b,const String &mined,const String &status) {
+  wake();
+  screen->fillScreen(0);
+  screen->setTextWrap(false);
+  text(20,27,2,0x8759,"BLOCK MONITOR");
+  screen->fillRoundRect(225,10,126,48,14,0x8759);
+  text(252,27,2,0x0883,"Top up");
+  text(20,80,2,0xfd4f,"BITCOIN");
+  if (b.height) {
+    text(20,110,5,0xffff,"#"+String(b.height));
+    text(20,166,2,0x9d57,mined);
+    text(20,206,2,0xffff,String(b.transactions)+" transactions");
+    text(20,237,2,0xffff,String(b.bytes)+" bytes");
+    text(20,268,2,0xffff,String(b.weight)+" weight units");
+    text(20,308,2,0x9d57,"Hash ..."+String(b.suffix));
+  } else text(20,130,3,0xffff,"Latest block");
+  text(20,359,2,0x8759,status);
+  text(20,395,2,0x9d57,"mempool.space / 10 min");
+  screen->flush();
+}
+
 void drawFunds(int balance,int reserve,size_t count,size_t slots,bool room) {
   draw("Credits","",room?"Receive via Bluetooth":"Back",
        room?"Clear Brazil":"Reserve full");
