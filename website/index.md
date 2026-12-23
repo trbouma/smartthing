@@ -52,7 +52,9 @@ At zero credits, purchases stop. Bring the phone back to add more. You can also 
 </div>
 </div>
 
-## Three ways to spend a credit
+## Five apps, one device at a time
+
+**Block Monitor** shows the latest Bitcoin block every ten minutes for free. [See how the apps are built and installed](milestone-002.md), and how to switch between them without flashing again.
 
 **Infinite Why** follows a question from one explanation to the next. Start with “Why is the sky blue?” and see where the next five questions take you.
 

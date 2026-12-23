@@ -11,12 +11,39 @@ SmartThing is part of the [Mainstay family](https://mainstay.safebox.dev/product
 You can top it up from OakGate over Bluetooth. It pays [Clear402](https://trbouma.github.io/clear402/)
 for each answer over Wi-Fi and keeps the change for the next request.
 
-[Visit the SmartThing site](https://smartthing.safebox.dev/) · [001 — Funded Things](docs/001-funded-things.md)
+[Visit the SmartThing site](https://smartthing.safebox.dev/) · [001 — Funded Things](docs/001-funded-things.md) · [002 — SmartThing Application Architecture](docs/002-smartthing-application-architecture.md)
 
-[World Brief](website/daily-brief.md) is a standalone CrowPanel mode for scheduled and on-demand geopolitical briefings using [Clear402 milestone 012](https://github.com/trbouma/clear402/blob/main/docs/012-pay-per-briefing-intelligence-services.md). Physical device verification is pending.
+## SmartThing app library
+
+Choose one app at a time. Each board’s firmware includes all the apps it
+supports. Once you’ve [installed current firmware](#build-and-install), you
+can [switch apps over USB](#choose-a-mode) without reflashing. The loader
+calls each app a **mode**.
+
+| App | What you get | Waveshare | CrowPanel | Cost |
+| --- | --- | :---: | :---: | --- |
+| [Block Monitor](#block-monitor) `blockmonitor` | Latest Bitcoin block and statistics every 10 minutes | Yes | Yes | Free |
+| [Infinite Why](#choose-a-mode) `why` | Follow each answer with another “Why?” | Yes | Yes | 1 credit per answer |
+| [Infinite Haiku](#choose-a-mode) `haiku` | A new poem inspired by the previous one | Yes | Yes | 1 credit per poem |
+| [Random Trivia](#random-trivia) `trivia` | A new fact on demand or hourly | Yes | Yes | 1 credit per fact |
+| [World Brief](#world-brief-on-crowpanel) `brief` | A compact geopolitical briefing on schedule or on demand | No | Yes | 1 credit per briefing |
+
+**Try it for free.** Block Monitor needs only Wi-Fi after setup. Paid apps
+share the device’s balance of Clear Brazil Inference Credits. You can
+[top up from OakGate](#top-up-from-oakgate-over-bluetooth) and use the
+remaining credits across apps.
+
+**Automatic spending** starts when you select World Brief or enable
+`--hourly` for standalone Trivia on a funded device. World Brief buys at
+06:00, noon and 18:00 Toronto time by default. Switch to Block Monitor to
+stop scheduled purchases and keep your balance.
+
+CrowPanel support is experimental and awaits physical verification.
+See the [World Brief guide](website/daily-brief.md) and
+[Clear402 milestone 012](https://github.com/trbouma/clear402/blob/main/docs/012-pay-per-briefing-intelligence-services.md)
+for the briefing service.
 
 ## Infinite Why, Infinite Haiku and Random Trivia
-
 
 Ask a question, then select **Why?**
 to explore the cause behind each answer. Or give **Infinite Haiku** an opening
@@ -89,17 +116,21 @@ choose the physical device when more than one is attached.
 
 ## Choose a mode
 
-With an idle standalone board connected by USB, run one of these commands
-from the repository root. Switching starts a fresh chain and replaces the last
-response. Wi-Fi and the current credit balance stay on the board.
+Connect an idle standalone board by USB and run **one** command from the
+repository root. Match `--target` to your board and use the mode name from
+the [app library](#smartthing-app-library). Switching replaces the last
+response and keeps Wi-Fi, active credits and reserves. Finish any pending
+payment first.
 
 ```sh
+poetry run python tools/load.py --target waveshare --switch --mode blockmonitor
+poetry run python tools/load.py --target waveshare --switch --mode why
 poetry run python tools/load.py --target waveshare --switch --mode haiku
 poetry run python tools/load.py --target crowpanel --switch --mode trivia
+poetry run python tools/load.py --target crowpanel --switch --mode brief
 ```
 
-Either board with current firmware can run `why`, `haiku`, `trivia` or `blockmonitor` without reflashing.
-World Brief (`brief`) requires CrowPanel. For Why or Haiku, enter an opening image or question. Return chooses the default, “The first
+For Why or Haiku, enter a question or opening image. Return chooses the default, “The first
 snow of winter” for Haiku. Tap **Check offer**, then **Write haiku** or
 **Answer** to buy the first response. Each subsequent paid tap costs one
 credit. Haiku requests three lines in a 5–7–5 pattern. The model may vary
@@ -108,8 +139,7 @@ the form. Longer responses can be paged through at no extra charge.
 For a new budget, add `--mode haiku` or `--mode why` to `--fund` with or
 without `--standalone`. New sessions default to Why. Use `--resume` without
 a mode for a Mac journal. The board and journal remember the mode, and older
-sessions resume in Why. Finish any pending payment before switching.
-A switch does not require a new token or make a paid request.
+sessions resume in Why. Switching itself is free. The selected app’s spending schedule takes effect immediately.
 
 ## Block Monitor
 
