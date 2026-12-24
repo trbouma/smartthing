@@ -47,7 +47,7 @@ software and remembers it when power is removed.
 
 The Waveshare has a small colour touchscreen. The CrowPanel has a wide
 e-paper display with buttons and a wheel. Each gets a firmware build
-suited to its hardware. CrowPanel still awaits physical testing.
+suited to its hardware. The [CrowPanel pilot](milestone-004.md) combines scheduled and on-demand briefings.
 
 | App | What you can do | Boards | Cost |
 | --- | --- | --- | --- |

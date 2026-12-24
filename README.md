@@ -17,6 +17,10 @@ for each answer over Wi-Fi and keeps the change for the next request.
 proposes letting a display set aside part of its allowance for nearby visitors.
 [Read the overview](website/milestone-003.md).
 
+[004 — Ambient and On-Demand Intelligence](docs/004-ambient-and-on-demand-intelligence.md)
+shows how a CrowPanel buys a World Brief on request and resumes its regular rotation.
+[Read the overview](website/milestone-004.md).
+
 ## SmartThing app library
 
 Choose one app at a time. Each board’s firmware includes all the apps it
@@ -40,10 +44,10 @@ remaining credits across apps.
 
 **Automatic spending** starts when you select Chatterbox (one credit per turn), select World Brief or enable
 `--hourly` for standalone Trivia on a funded device. World Brief buys at
-06:00, noon and 18:00 Toronto time by default. Switch to Block Monitor to
+06:00, noon and 18:00 Toronto time by default. [Daily Mix](#world-brief-on-crowpanel) buys news every 50 minutes and can buy a morning collection. Switch to Block Monitor to
 stop scheduled purchases and keep your balance.
 
-CrowPanel support is experimental and awaits physical verification.
+CrowPanel support is experimental. The funded pilot has displayed a World Brief after payment recovery.
 See the [World Brief guide](website/daily-brief.md) and
 [Clear402 milestone 012](https://github.com/trbouma/clear402/blob/main/docs/012-pay-per-briefing-intelligence-services.md)
 for the briefing service.
@@ -69,7 +73,7 @@ Neither mode needs a provider API key on the board.
 | Device | PlatformIO target | Controls | Status |
 | --- | --- | --- | --- |
 | Waveshare ESP32-S3-Touch-AMOLED-1.8 V1 or V2 | `smartthing` (default) | 368 × 448 touchscreen | Existing target |
-| Elecrow CrowPanel ESP32-S3 E-Paper 5.79″ N8R8 | `crowpanel` | 792 × 272 landscape, keys and wheel | Experimental, hardware verification pending |
+| Elecrow CrowPanel ESP32-S3 E-Paper 5.79″ N8R8 | `crowpanel` | 792 × 272 landscape, keys and wheel | Experimental, funded pilot |
 | Same CrowPanel, hardware check only | `crowpanel-check` | Sample poem and key names | No Wi-Fi, Bluetooth, journal or payments |
 
 Both application targets share Why, Haiku, Trivia, the loader, Clear402 client, token
@@ -243,13 +247,25 @@ The network clock must synchronize after boot and at least once per day.
 Keep the board powered and connected. The board checks the scheduled
 minute while awake. It does not wake from power-off or buy missed slots.
 
+**Scheduled news** uses standard World Brief (Mistral Small, 24 hours)
+on both the three-edition schedule and the ten-minute Daily Mix rotation.
+**Brief Now** uses [The GDELT Project](https://www.gdeltproject.org/)
+headlines observed in the last 30 minutes, summarized by Nemotron. The
+time identifies the snapshot. An event itself may be older. The GDELT
+edition is labelled beside its UTC cutoff. No loader change is needed.
+
 **OK** opens **Brief Now** when funded. Check the price and next slot,
 then press **OK** again to buy or **EXIT** to cancel. Manual requests cost
 one additional credit and never reset the schedule. Switch to manual
 Trivia with `poetry run python tools/load.py --switch --mode trivia` to stop.
 A switch replaces the displayed answer and is blocked during recovery.
 
-The device requests an unpaid edition from `/v1/briefings?route=world-brief`.
+The device requests an unpaid edition from `/v1/briefings?route=world-brief`
+for scheduled news or `/v1/briefings?route=world-brief-gdelt` for Brief Now.
+If GDELT is unavailable, the board does not buy a substitute.
+A pending GDELT purchase uses journal envelope version 6 so older firmware
+cannot retry it against the standard route. Unmarked pending news payments
+still use the original route, including manual purchases from older builds.
 It verifies the one-credit price, asset, model, challenge, time window and
 display limits. It records the scheduled slot before network work. The
 encrypted payment checkpoint binds the edition, cutoff, request body,

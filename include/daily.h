@@ -7,6 +7,15 @@ constexpr char endpoint[]="/v1/collections?route=daily-mix";
 constexpr char terms[]="/api/terms?route=daily-mix";
 constexpr char model[]="clear402://daily-mix-v1";
 
+inline const char *purchasePath(brief::Route route) {
+  return route==brief::Route::Collection?endpoint:
+         route==brief::Route::Gdelt?brief::gdeltEndpoint:brief::endpoint;
+}
+inline const char *termsPath(brief::Route route) {
+  return route==brief::Route::Collection?terms:
+         route==brief::Route::Gdelt?brief::gdeltTerms:brief::terms;
+}
+
 inline int due(tm local,int last,bool synced) {
   // Keep the collection away from the ten-minute news and display boundaries.
   if (!synced || local.tm_hour!=6 || local.tm_min!=5) return 0;

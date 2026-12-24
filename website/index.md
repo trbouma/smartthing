@@ -65,7 +65,14 @@ At zero credits, purchases stop. Bring the phone back to add more. You can also 
 
 **Random Trivia** brings up a new fact on demand. In optional hourly mode the display wakes for a new fact every hour. Asking for a new fact restarts the hour. Waking the screen to read it does not. Leave that mode off for manual spending only.
 
-**[World Brief](daily-brief.md)** brings a compact geopolitical briefing to CrowPanel at 6 AM, noon and 6 PM. Confirm **Brief Now** for an extra edition. Each costs one credit. Physical device testing is pending.
+**[World Brief](daily-brief.md)** brings a compact geopolitical briefing to CrowPanel at 6 AM, noon and 6 PM. Each edition costs one credit.
+
+## A poem, a news brief, then a household tip
+
+Daily Mix changes the screen every ten minutes. Press **Brief Now** to
+buy a GDELT headline briefing between turns. The next card still arrives on schedule.
+
+[Explore 004 — Ambient and On-Demand Intelligence](milestone-004.md)
 
 ## Could a display give a credit back?
 

@@ -78,8 +78,19 @@ int main(int argc,char** argv) {
     assert(!brief::intervalAfterManual(base+590,base+800,0));
     assert(brief::intervalNext(base+599)=="00:10");
   }
-  assert(argc==2 || argc==3);
-  if (argc==3) {
+  assert(argc==2 || argc==3 || argc==5);
+  if (argc==5) {
+    JsonDocument live,terms;
+    std::ifstream offer(argv[3]),recovery(argv[4]);
+    assert(!deserializeJson(live,offer) && !deserializeJson(terms,recovery));
+    assert(brief::current(live.as<JsonVariantConst>(),time(nullptr),true));
+    assert(!brief::matches(live.as<JsonVariantConst>()));
+    assert(brief::matches(terms.as<JsonVariantConst>(),true));
+    assert(terms["challenge"]==contract::challenge && terms["change"]==live["change"]);
+    assert(contract::changeOffer(live.as<JsonVariantConst>(),98));
+    std::cout<<"Live GDELT offer and recovery terms accepted\n";
+  }
+  if (argc>=3) {
     JsonDocument live;
     std::ifstream offer(argv[2]);
     assert(!deserializeJson(live,offer));
@@ -106,6 +117,19 @@ int main(int argc,char** argv) {
     bad[k]="wrong";
     assert(!brief::current(bad.as<JsonVariantConst>(),now));
   }
+  JsonDocument wire=t;
+  wire["route_id"]="world-brief-gdelt"; wire["period"]="30m";
+  wire["model"]=brief::gdeltModel; wire["headlines_only"]=true;
+  wire["attribution"]=brief::gdeltCredit;
+  assert(brief::current(wire.as<JsonVariantConst>(),now,true));
+  assert(!brief::current(wire.as<JsonVariantConst>(),now));
+  assert(!brief::current(t.as<JsonVariantConst>(),now,true));
+  assert(!brief::current(wire.as<JsonVariantConst>(),now+301,true));
+  for (auto field:{"route_id","period","model","mint","keyset","price","unit","headlines_only","attribution"}) {
+    JsonDocument bad=wire;
+    bad[field]="wrong";
+    assert(!brief::current(bad.as<JsonVariantConst>(),now,true));
+  }
   // Preserve the edition, quote and precise batch even if the edition has expired.
   JsonDocument session;
   session["version"]=1;
@@ -127,6 +151,35 @@ int main(int argc,char** argv) {
   assert(after["body"].as<std::string>().size()==brief::bodySize);
   assert(!brief::due(local(12,22,12),after["briefSlot"],true));
   assert(after["key"]==session["key"] && after["quote"]==session["quote"]);
+  using R=brief::Route;
+  assert(brief::route(false,{},true,false)==R::Gdelt);
+  assert(brief::route(false,{},false,false)==R::Standard);
+  assert(brief::route(false,{},false,true)==R::Collection);
+  assert(brief::route(true,after.as<JsonVariantConst>(),true,false)==R::Standard);
+  assert(!strcmp(daily::purchasePath(R::Standard),brief::endpoint));
+  assert(!strcmp(daily::termsPath(R::Collection),daily::terms));
+  for (bool batch:{false,true}) {
+    JsonDocument purchase=session;
+    if (!batch) tender::checkpoint(purchase,0);
+    purchase["mode"]="brief";
+    purchase["gdeltPending"]=true;
+    std::string blob;
+    assert(device::protectedSession(purchase,blob));
+    JsonDocument boot;
+    assert(!deserializeJson(boot,blob) && boot["version"]==6);
+    for (auto field:{"dailyPending","gdeltPending","phase","mode"}) {
+      JsonDocument bad=boot;
+      bad["session"][field]="invalid";
+      assert(!device::unwrapSession(bad));
+    }
+    assert(device::unwrapSession(boot));
+    assert(boot.as<JsonVariantConst>()==purchase.as<JsonVariantConst>());
+    auto route=brief::route(true,boot.as<JsonVariantConst>(),false,false);
+    assert(route==R::Gdelt);
+    assert(!strcmp(daily::termsPath(route),"/api/terms?route=world-brief-gdelt"));
+    assert(!strcmp(daily::purchasePath(route),"/v1/briefings?route=world-brief-gdelt"));
+    assert(tender::restore(boot,mask) && mask==unsigned(batch));
+  }
   // A power loss after a collection POST must preserve its route and
   // exact tender, even when the next boot occurs on another day.
   for (bool batch:{false,true}) {
@@ -147,6 +200,7 @@ int main(int argc,char** argv) {
     assert(device::unwrapSession(boot) && boot["dailyPending"]==true);
     assert(boot.as<JsonVariantConst>()==purchase.as<JsonVariantConst>());
     assert(tender::restore(boot,mask) && mask==unsigned(batch));
+    assert(brief::route(true,boot.as<JsonVariantConst>(),false,false)==R::Collection);
     assert(!daily::due(local(12,22,6,5),boot["dailyAttempt"],true));
   }
   JsonDocument floatSession;
@@ -178,6 +232,21 @@ int main(int argc,char** argv) {
   p["received"]=3; p["charged"]=1; p["change"]=2; p["change_token"]="cashuBnew";
   assert(valid(3) && !valid());
   assert(output.find("cashuB")==std::string::npos);
+  auto gdeltReceipt=[&](const JsonDocument &doc,int amount=3){
+    return brief::receipt(doc.as<JsonVariantConst>(),id.c_str(),cut.c_str(),amount,"cashuBoriginal",output,true);
+  };
+  assert(!gdeltReceipt(r));
+  JsonDocument news=r;
+  news["model"]=brief::gdeltModel; news["period"]="30m"; news["attribution"]=brief::gdeltCredit;
+  assert(!gdeltReceipt(news));
+  news["sources"][0]["observed_at"]=cut;
+  assert(gdeltReceipt(news) && output.find("UTC / GDELT")!=std::string::npos);
+  assert(!brief::receipt(news.as<JsonVariantConst>(),id.c_str(),cut.c_str(),3,"cashuBoriginal",output));
+  news["payment"]["charged"]=2; assert(!gdeltReceipt(news));
+  news.remove("payment"); assert(gdeltReceipt(news,1));
+  for (auto field:{"edition_id","cutoff","model","period","settlement","attribution"}) {
+    JsonDocument bad=news; bad.remove(field); assert(!gdeltReceipt(bad,1));
+  }
   p["charged"]=2; assert(!valid(3));
   for (tm morning:{local(3,8,6,5),local(11,1,6,5),local(12,31,6,5)}) {
     int date=daily::due(morning,0,true);

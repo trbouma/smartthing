@@ -172,7 +172,7 @@ void worldBrief(const String &text,const String &next,const String &credits,
   label(614,10,2,"MENU  Top up");
   if (start<0) {
     label(10,65,2,tenMinute?"Daily Mix / One credit per live news edition.":"06:00, 12:00 and 18:00 local time. One credit per edition.");
-    label(10,95,2,"Brief Now buys an extra edition after confirmation.");
+    label(10,95,2,"Brief Now buys a GDELT headline summary for 1 credit.");
   } else {
     ++start;
     for (int i=0;i<6 && start<int(text.length());i++) {

@@ -297,7 +297,7 @@ bool restore() {
   } else if (session["phase"]=="pending" && balance) {
     if (session["body"].as<String>()!=body || (world && body.length()!=brief::bodySize) || (balance>1 && !contract::hexKey(offer.c_str()))) return false;
     stage=Stage::Retry;
-    draw("Recover",question.substring(0,160),"Resume purchase",funds());
+    draw("Recover",session["gdeltPending"].as<bool>()?String("Resume the saved GDELT briefing."):question.substring(0,160),"Resume purchase",funds());
   } else if (session["phase"]=="answer" && answer.length()) showAnswer();
   else if (session["phase"]=="ready") {
     stage=Stage::Ready;
@@ -473,6 +473,10 @@ void load(char *data) {
   }
   if (tenMinuteBrief && d["cmd"]=="daily_status") {
     Serial.printf("DAILY %d LAST %d PENDING %d\n",dailyMix,session["cardDay"] | 0,session["dailyPending"].as<bool>());
+    return;
+  }
+  if (supportsBrief && d["cmd"]=="brief_routes") {
+    Serial.println("SCHEDULE STANDARD MANUAL GDELT");
     return;
   }
   if (supportsBrief && d["cmd"]=="brief_interval") {
@@ -858,6 +862,7 @@ void settleLocal(bool collection=false) {
   ticket=offer=change="";
   makeBody();
   if (collection) session.remove("dailyPending");
+  if (world) session.remove("gdeltPending");
   if (!checkpoint(collection && !answer.length()?"ready":"answer")) return rejectStorage();
   if (collection) return showBrief("Daily collection saved. 1 credit spent.");
   page=0;
@@ -912,7 +917,10 @@ void check(bool paid,bool collection=false) {
   if (monitor) return;
   panel::refillLink=false;
   bool retry=stage==Stage::Retry;
-  if (retry) collection=session["dailyPending"].as<bool>();
+  const bool manual=world && (!paid || stage==Stage::Review);
+  const auto route=brief::route(retry,session.as<JsonVariantConst>(),manual,collection);
+  const bool gdelt=route==brief::Route::Gdelt;
+  collection=route==brief::Route::Collection;
   if (collection && (!dailyMix || !paid || !standalone)) return;
   const time_t manualStart=world && paid && stage==Stage::Review ? time(nullptr) : 0;
   if (chatter && paid) chat.beginTurn();
@@ -923,10 +931,11 @@ void check(bool paid,bool collection=false) {
   tender::Plan plan;
   const int required=!standalone?0:(retry || stage==Stage::Review)?int(batchMask):-1;
   if ((world && !clockReady()) || !gateway::connect() ||
-      !(world ? gateway::briefing(retry,session,token,balance,required,plan,current,edition,cutoff,collection)
+      !(world ? gateway::briefing(retry || (gdelt && paid),session,token,balance,required,plan,current,edition,cutoff,route)
               : gateway::quote(body,early,balance,current,session,token,required,plan)) ||
       ((retry || stage==Stage::Review) && current!=offer)) {
     if (chatter && !retry) return showChat("Wi-Fi or offer unavailable. No payment sent. Retry in 10 minutes.");
+    if (gdelt && !retry) return showBrief("GDELT unavailable. No payment sent.");
     if (world && !retry) return showBrief("No purchase. Check time, Wi-Fi or report availability.");
     stage=retry?Stage::Retry:Stage::Ready;
     panel::refillLink=canRefill();
@@ -951,7 +960,7 @@ void check(bool paid,bool collection=false) {
     }
     stage=Stage::Review;
     reviewTime=millis();
-    if (world) return draw("Brief Now","Buy a separate World Brief? Next scheduled: "+nextBrief()+". EXIT cancels.",
+    if (world) return draw("Brief Now / GDELT","Headlines seen in the last 30 min. Next: "+nextBrief()+". EXIT cancels.",
                            "Confirm - 1 credit",funds(),true);
     return draw(trivia || haiku?modeTitle():"Mistral Small",question.substring(0,160),trivia?"Get fact  -  1 credit":haiku?"Write haiku  -  1 credit":"Answer  -  1 credit",funds(),true);
   }
@@ -965,12 +974,13 @@ void check(bool paid,bool collection=false) {
   }
   if (standalone) {
     if (collection && !retry) session["dailyPending"]=true;
+    if (gdelt && !retry) session["gdeltPending"]=true;
     if (!retry && !checkpoint("pending")) return rejectStorage();
   } else if (!authorized("prepare","proceed")) return pauseSession();
   stage=Stage::Retry;
-  draw(collection?"Daily collection":"Asking Mistral","Waiting for Clear402 to confirm payment.");
+  draw(collection?"Daily collection":gdelt?"GDELT / Nemotron":"Asking Mistral","Waiting for Clear402 to confirm payment.");
   JsonDocument result;
-  int code=gateway::request(collection?daily::endpoint:world?brief::endpoint:gateway::chat,body,result,batchMask?batch.c_str():token,nullptr,key.c_str(),offer.c_str());
+  int code=gateway::request(world?daily::purchasePath(route):gateway::chat,body,result,batchMask?batch.c_str():token,nullptr,key.c_str(),offer.c_str());
   if (code==409 || code==400) {
     panel::refillLink=false;
     stage=Stage::Blocked;
@@ -981,6 +991,7 @@ void check(bool paid,bool collection=false) {
     if (!retry && (code==410 || code==502) && result["error"]["code"]=="clear402_error") {
       batchMask=0;
       if (collection) session.remove("dailyPending");
+      if (gdelt) session.remove("gdeltPending");
       edition=cutoff=offer=body="";
       if (!checkpoint(answer.length()?"answer":"ready")) return rejectStorage();
       return showBrief("No charge. Briefing unavailable.");
@@ -1003,7 +1014,7 @@ void check(bool paid,bool collection=false) {
 #endif
     std::string lines;
     if (code!=200 || !brief::receipt(result.as<JsonVariantConst>(),edition.c_str(),cutoff.c_str(),
-                                     tenderAmount,token,lines))
+                                     tenderAmount,token,lines,gdelt))
       return draw("Unconfirmed","Resume this exact edition before buying another.","Resume purchase");
     if (tenMinuteBrief) session["showNews"]=true;
     answer=lines.c_str();

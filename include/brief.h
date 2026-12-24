@@ -7,6 +7,21 @@
 namespace brief {
 constexpr char endpoint[]="/v1/briefings?route=world-brief";
 constexpr char terms[]="/api/terms?route=world-brief";
+constexpr char gdeltEndpoint[]="/v1/briefings?route=world-brief-gdelt";
+constexpr char gdeltTerms[]="/api/terms?route=world-brief-gdelt";
+constexpr char gdeltModel[]="openrouter://nvidia/nemotron-3.5-super-vl:free";
+constexpr char gdeltCredit[]="https://www.gdeltproject.org/";
+enum class Route { Standard, Gdelt, Collection };
+
+// A retry is bound to the durable purchase, never to the current button.
+// Unmarked World Brief purchases predate the GDELT edition.
+inline Route route(bool retry,JsonVariantConst session,bool manual,bool collection) {
+  if (retry) {
+    if (session["dailyPending"]==true) return Route::Collection;
+    return session["gdeltPending"]==true?Route::Gdelt:Route::Standard;
+  }
+  return collection?Route::Collection:manual?Route::Gdelt:Route::Standard;
+}
 constexpr char eastern[]="EST5EDT,M3.2.0/2,M11.1.0/2";
 constexpr char prompt[]="World Brief at 06:00, noon and 18:00. One Inference Credit per edition.";
 
@@ -60,9 +75,11 @@ inline const char *next(const tm &local) {
   return local.tm_hour<6?"06:00":local.tm_hour<12?"12:00":local.tm_hour<18?"18:00":"06:00 tomorrow";
 }
 
-inline bool matches(JsonVariantConst t) {
-  return contract::asset(t) && t["route_id"]=="world-brief" &&
-    t["operation"]=="briefings" && t["version"]==1 && t["period"]=="24h" &&
+inline bool matches(JsonVariantConst t,bool gdelt=false) {
+  return contract::asset(t,gdelt?gdeltModel:contract::model) &&
+    t["route_id"]==(gdelt?"world-brief-gdelt":"world-brief") &&
+    (!gdelt || (t["headlines_only"]==true && t["attribution"]==gdeltCredit)) &&
+    t["operation"]=="briefings" && t["version"]==1 && t["period"]==(gdelt?"30m":"24h") &&
     t["max_words"]==60 && t["max_line_chars"]==64 && t["early_reply"]==false;
 }
 
@@ -82,9 +99,9 @@ inline bool timestamp(const char *s) {
   return s[4]=='-' && s[7]=='-' && s[10]=='T' &&
     s[13]==':' && s[16]==':' && s[19]=='Z';
 }
-inline bool current(JsonVariantConst t,time_t now) {
+inline bool current(JsonVariantConst t,time_t now,bool gdelt=false) {
   const char *cut=t["cutoff"], *expires=t["expires"];
-  return matches(t) && contract::hexKey(t["edition_id"]) && (t["reports"]|0)>0 &&
+  return matches(t,gdelt) && contract::hexKey(t["edition_id"]) && (t["reports"]|0)>0 &&
     timestamp(cut) && timestamp(expires) && utc(now-300)<=cut && utc(now+60)>=cut &&
     utc(now+5)<expires && utc(now+360)>=expires;
 }
@@ -119,9 +136,11 @@ inline std::string ascii(const char *s) {
 
 // Store only verified display lines, never the raw payment envelope.
 inline bool receipt(JsonVariantConst r,const char *id,const char *cut,int amount,
-                    const char *original,std::string &output) {
+                    const char *original,std::string &output,bool gdelt=false) {
   if (!contract::hexKey(id) || !timestamp(cut) || r["edition_id"]!=id ||
-      r["cutoff"]!=cut || r["period"]!="24h" || r["model"]!=contract::model ||
+      r["cutoff"]!=cut || r["period"]!=(gdelt?"30m":"24h") ||
+      r["model"]!=(gdelt?gdeltModel:contract::model) ||
+      (gdelt && r["attribution"]!=gdeltCredit) ||
       r["settlement"]!="settled" ||
       (amount==1 ? !r["payment"].isNull() : !contract::validChange(r["payment"],amount,original)))
     return false;
@@ -129,6 +148,7 @@ inline bool receipt(JsonVariantConst r,const char *id,const char *cut,int amount
   auto sources=r["sources"].as<JsonArrayConst>();
   if (!items.size() || items.size()>3 || !sources.size() || sources.size()>12) return false;
   std::string text=std::string(cut,10)+" "+std::string(cut+11,5)+" UTC";
+  if (gdelt) text+=" / GDELT";
   unsigned words=0;
   for (JsonVariantConst item:items) {
     auto ids=item["source_ids"].as<JsonArrayConst>();
@@ -136,7 +156,8 @@ inline bool receipt(JsonVariantConst r,const char *id,const char *cut,int amount
     for (JsonVariantConst ref:ids) {
       bool found=false;
       for (JsonVariantConst src:sources)
-        if (ref.is<const char*>() && src["id"]==ref && src["publisher"].is<const char*>()) found=true;
+        if (ref.is<const char*>() && src["id"]==ref && src["publisher"].is<const char*>() &&
+            (!gdelt || timestamp(src["observed_at"]))) found=true;
       if (!found) return false;
     }
     std::string region=ascii(item["region"]), fact=ascii(item["development"]), impact=ascii(item["analysis"]);

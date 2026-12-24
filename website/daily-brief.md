@@ -7,11 +7,22 @@ description: Three scheduled geopolitical briefings a day on the CrowPanel e-pap
 
 The CrowPanel edition of SmartThing can buy a short geopolitical briefing
 from Clear402 at **6 AM, noon and 6 PM**. Press **OK** for **Brief Now**
-and confirm to buy an extra edition. **EXIT** cancels the review.
+and confirm to buy a **GDELT** headline briefing. **EXIT** cancels the review.
+Both editions cost one credit.
 
-**Hardware pilot.** The firmware builds and accepts the live unpaid
-offer. The physical screen, buttons and funded round trip still need a
-CrowPanel test.
+| When | What appears |
+| --- | --- |
+| Scheduled news, including Daily Mix | Standard World Brief from the past 24 hours of reporting, summarized by Mistral Small |
+| Brief Now | Headlines observed by [The GDELT Project](https://www.gdeltproject.org/) in the past 30 minutes, summarized by NVIDIA Nemotron |
+
+Look for **GDELT** beside the UTC time. The time shows when Clear402
+checked the headlines. A headline can describe an older event. If no
+GDELT offer is available, the panel keeps the current screen and skips
+payment. The next scheduled turn stays in place.
+
+**CrowPanel pilot.** A scheduled briefing appeared after a successful
+payment recovery with one credit charged. [See how Brief Now fits into
+a ten-minute rotation](milestone-004.md).
 
 ## Daily Mix
 
@@ -19,7 +30,7 @@ Prefer something different every ten minutes? Choose **Daily Mix** with
 `--mode brief --brief-10m`. A moment in history gives way to live news,
 a word of encouragement, a line of poetry and a household tip.
 The four local collections have 16 entries each and repeat after a full
-rotation. Only the news uses Clear402, once every 50 minutes at one credit
+rotation. The news turn uses Clear402 once every 50 minutes at one credit
 per edition. **Brief Now** still buys a separate update.
 
 ### A fresh morning collection
@@ -53,7 +64,7 @@ Next: 12:00 Toronto
 Active 7  Reserve 0
 ```
 
-Clear402 checks recent RSS reports and asks Mistral Small for up to three
+For the scheduled edition, Clear402 checks recent RSS reports and asks Mistral Small for up to three
 developments in 60 words. The device checks citation IDs and leaves
 article links off the display. Coverage depends on what has been
 published. The impact lines are AI analysis.

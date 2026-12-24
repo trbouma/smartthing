@@ -63,6 +63,7 @@ inline bool prepare(const JsonDocument &doc,const Plan &p,const std::string &key
   tender::checkpoint(next,0);
   next["key"]=key;
   next.remove("dailyPending");
+  next.remove("gdeltPending");
   next["phase"]="ready";
   next["quote"]="";
   next["ticket"]="";

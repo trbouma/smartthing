@@ -3,9 +3,13 @@
 #include <utility>
 
 namespace device {
-// Only pending collections and Float use an outer version. Older firmware
-// must never submit the collection payment to the World Brief endpoint.
+// Wrap nonstandard pending payments so older firmware fails closed
+// instead of retrying a collection or GDELT payment on the standard route.
 inline bool compatible(JsonVariantConst s,int version) {
+  if (version==6)
+    return s["gdeltPending"]==true && s["mode"]=="brief" && s["phase"]=="pending" &&
+      s["dailyPending"].isUnbound() && s["float"].isUnbound();
+  if (!s["gdeltPending"].isUnbound()) return false;
   if (version==4) return s["float"].is<JsonObjectConst>() && s["dailyPending"].isUnbound();
   return version==5 && s["dailyPending"]==true && s["phase"]=="pending" &&
     s["mode"]=="brief" && s["briefTen"]==true && s["dailyMix"]==true &&
@@ -14,7 +18,8 @@ inline bool compatible(JsonVariantConst s,int version) {
 
 template<class Text>
 bool protectedSession(const JsonDocument &session,Text &plain) {
-  const int version=session["dailyPending"].isUnbound()?4:5;
+  const int version=!session["gdeltPending"].isUnbound()?6:
+                    session["dailyPending"].isUnbound()?4:5;
   if (!compatible(session.as<JsonVariantConst>(),version)) return false;
   JsonDocument envelope;
   envelope["version"]=version;
@@ -24,7 +29,7 @@ bool protectedSession(const JsonDocument &session,Text &plain) {
 
 inline bool unwrapSession(JsonDocument &doc) {
   int version=doc["version"] | 0;
-  if (version!=4 && version!=5) return true;
+  if (version!=4 && version!=5 && version!=6) return true;
   if (!compatible(doc["session"].as<JsonVariantConst>(),version)) return false;
   JsonDocument nested;
   if (!nested.set(doc["session"]) || nested.overflowed()) return false;
