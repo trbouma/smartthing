@@ -298,6 +298,33 @@ class Standalone(unittest.TestCase):
             self.exercise(["--mode", "brief", "--fund"], [], [])
         self.assertEqual(self.port.sent, [{"cmd": "hello"}])
 
+    def test_ten_minute_brief_switch(self):
+        self.port.lines[1:3] = [b"DISPLAY CROWPANEL", b"BRIEF 1", b"BRIEF MIX 600"]
+        packet = self.exercise(["--switch", "--mode", "brief", "--brief-10m"], [], [])
+        self.assertTrue(packet["briefTen"])
+        self.assertNotIn("dailyMix",packet)
+        self.assertEqual(packet["timezone"], "America/Toronto")
+        self.assertFalse({"ssid", "password", "token", "amount"} & packet.keys())
+
+    def test_daily_collection_requires_opt_in_and_support(self):
+        args = ["--switch", "--mode", "brief", "--brief-10m", "--daily-collection"]
+        self.port.lines[1:3] = [b"DISPLAY CROWPANEL", b"BRIEF 1", b"BRIEF MIX 600", b"DAILY MIX 1"]
+        packet = self.exercise(args, [], [])
+        self.assertTrue(packet["dailyMix"])
+        self.assertFalse({"ssid", "password", "token", "amount"} & packet.keys())
+
+    def test_daily_collection_rejects_old_firmware(self):
+        self.port.lines[1:3] = [b"DISPLAY CROWPANEL", b"BRIEF 1", b"BRIEF MIX 600", b"REJECT"]
+        with self.assertRaises(SystemExit):
+            self.exercise(["--switch", "--mode", "brief", "--brief-10m", "--daily-collection"], [], [])
+        self.assertEqual(self.port.sent[-1], {"cmd": "daily_probe"})
+
+    def test_ten_minute_brief_needs_capable_firmware(self):
+        self.port.lines[1:3] = [b"DISPLAY CROWPANEL", b"BRIEF 1", b"REJECT"]
+        with self.assertRaises(SystemExit):
+            self.exercise(["--switch", "--mode", "brief", "--brief-10m"], [], [])
+        self.assertEqual(self.port.sent[-1], {"cmd": "brief_interval"})
+
     def test_brief_switch_retains_funds(self):
         self.port.lines[1:3] = [b"DISPLAY CROWPANEL", b"BRIEF 1"]
         packet = self.exercise(["--switch", "--mode", "brief"], [], [])

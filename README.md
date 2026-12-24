@@ -193,7 +193,49 @@ the following command to retain Wi-Fi, active credits and reserves.
 poetry run python tools/load.py --switch --mode brief
 ```
 
-**Selecting this mode authorizes automatic purchases.** At 06:00, 12:00
+**Selecting this mode authorizes automatic purchases.** For a ten-minute
+schedule on a provisioned CrowPanel, use the actual USB serial port.
+
+```sh
+poetry run python tools/load.py --port /dev/cu.usbserial-10 --target crowpanel --switch --mode brief --brief-10m
+```
+
+**Daily Mix** advances at each ten-minute clock boundary. It opens with history,
+then cycles through live World Brief, motivation, poetry, household tips and
+history. Each free category has 16 cards in a device-randomized order.
+Only news costs a credit, every fifth turn (up to 29 credits per day).
+Brief Now buys a separate edition without moving the rotation. The device
+saves its position before each update, skips missed slots and continues
+local cards with a synchronized clock when credits run out.
+Switch to brief without `--brief-10m` to return to the daily schedule.
+Leaving Chatterbox ends the giveaway budget and returns any unclaimed Float
+credit to operating funds. Complete pending payments or deliveries first.
+
+### Optional morning collection
+
+With Clear402's Daily Mix route enabled and the updated firmware installed,
+opt into one **additional** Inference Credit per morning.
+
+```sh
+poetry run python tools/load.py --target crowpanel --port /dev/cu.usbserial-10 --switch --mode brief --brief-10m --daily-collection
+```
+
+The device checks at **06:05 Toronto time** (or 06:05 UTC with `--timezone UTC`).
+A synchronized, funded, idle board on Wi-Fi reserves the date before checking
+the offer. Missed mornings and unavailable offers are skipped. A restart
+cannot trigger a second attempt for the same date. No automatic catch-up.
+Omit `--daily-collection` when switching to stop collection purchases.
+
+Each purchase adds 16 cards per local category. The CrowPanel alternates
+those cards with its built-in deck and keeps the last collection between
+restarts. News stays on its existing fifth turn. Budget up to **30 credits
+per 24 hours** including news, plus manual requests. The cache stores only
+public text in two slots. The encrypted journal selects the verified slot
+and saves the replacement token together. Pending collection purchases
+require compatible firmware. Use **Resume purchase** to recover the same
+edition before switching modes or updating the device.
+
+**Default schedule.** At 06:00, 12:00
 and 18:00 Toronto time the board buys a new edition for one Clear Brazil
 Inference Credit, up to three scheduled credits per local day. Add
 `--timezone UTC` to either command for UTC. Toronto follows daylight saving.

@@ -283,7 +283,15 @@ def main():
     )
     parser.add_argument("--float-budget", type=int, help="New total giveaway allowance, 1–1000 credits")
     parser.add_argument("--float-floor", type=int, help="Minimum active credits after a split (default 1)")
+    parser.add_argument("--brief-10m", action="store_true",
+                        help="Daily Mix every 10 minutes, one credit per live news edition every fifth turn.")
+    parser.add_argument("--daily-collection", action="store_true",
+                        help="Buy a Daily Mix collection at 06:05 local time for one additional credit.")
     args = parser.parse_args()
+    if args.daily_collection and not args.brief_10m:
+        parser.error("--daily-collection requires --brief-10m")
+    if args.brief_10m and args.mode != "brief":
+        parser.error("--brief-10m requires --mode brief")
     policy = {}
     if args.float_budget is not None or args.float_floor is not None:
         floor = args.float_floor if args.float_floor is not None else 1
@@ -352,8 +360,16 @@ def main():
                 raise SystemExit("World Brief requires CrowPanel firmware.")
             exchange(port, {"cmd": "brief"}, b"BRIEF 1")
             zone = args.timezone or "America/Toronto"
-            print(f"World Brief buys at 06:00, 12:00 and 18:00 ({zone}). "
-                  "Each scheduled or confirmed manual briefing costs one credit.")
+            if args.brief_10m:
+                exchange(port, {"cmd": "brief_interval"}, b"BRIEF MIX 600")
+                if args.daily_collection:
+                    exchange(port, {"cmd": "daily_probe"}, b"DAILY MIX 1")
+                    print(f"Extra purchase at 06:05 ({zone}). One credit per daily collection.")
+                    policy["dailyMix"] = True
+                print("Daily Mix every 10 minutes. Live news every fifth turn (up to 29 credits per day).")
+            else:
+                print(f"World Brief buys at 06:00, 12:00 and 18:00 ({zone}).")
+            print("Each scheduled or confirmed manual briefing costs one credit.")
         slot = None
         if args.standalone and not (args.switch or args.forget or args.wifi):
             send(port, {"cmd": "slot"})
@@ -381,6 +397,8 @@ def main():
             switch = {"cmd": "switch", "mode": selected, "question": opening(selected)}
             if selected == "brief":
                 switch["timezone"] = zone
+                if args.brief_10m:
+                    switch.update(briefTen=True, question="Daily Mix with live news every fifth turn.")
             if args.hourly:
                 switch["hourly"] = True
             switch.update(policy)
@@ -392,7 +410,7 @@ def main():
                 print("Block Monitor saved. Updates start automatically.")
                 return
             if selected == "brief":
-                print("World Brief saved. Press OK for Brief Now.")
+                print("Daily Mix saved. Every 10 minutes." if args.brief_10m else "World Brief saved. Press OK for Brief Now.")
                 return
             title = (
                 "Random Trivia"
@@ -474,6 +492,8 @@ def main():
         packet["mode"] = selected
         if selected == "brief":
             packet["timezone"] = zone
+            if args.brief_10m:
+                packet.update(briefTen=True, question="Daily Mix with live news every fifth turn.")
         if args.hourly:
             packet["hourly"] = True
         if args.standalone:

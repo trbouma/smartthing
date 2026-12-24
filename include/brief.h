@@ -14,6 +14,27 @@ inline bool supported(const char *zone) {
   return zone && (!strcmp(zone,"America/Toronto") || !strcmp(zone,"UTC"));
 }
 
+// UTC slots keep the interval stable across daylight saving and restarts.
+// Skip missed slots. The first minute is the only purchase window.
+constexpr int interval=600;
+inline int intervalDue(time_t now,int last,bool synced) {
+  if (!synced || now<=0 || now%interval>=60) return 0;
+  const int id=now/interval;
+  return id>last?id:0;
+}
+inline int intervalAfterManual(time_t start,time_t end,int last) {
+  if (start<=0 || end<=start || end-start>180 || start/interval==end/interval) return 0;
+  return intervalDue(end-end%interval,last,true);
+}
+inline std::string intervalNext(time_t now) {
+  time_t boundary=now-now%interval+interval;
+  tm local{};
+  localtime_r(&boundary,&local);
+  char text[8]={};
+  strftime(text,sizeof(text),"%H:%M",&local);
+  return text;
+}
+
 // A local calendar watermark, independent of elapsed uptime and manual purchases.
 inline int slot(const tm &local) {
   if (local.tm_min!=0 || (local.tm_hour!=6 && local.tm_hour!=12 && local.tm_hour!=18)) return 0;

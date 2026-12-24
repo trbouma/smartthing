@@ -6,6 +6,7 @@
 #include <nvs_flash.h>
 #include <vector>
 #include "credit.h"
+#include "session_envelope.h"
 
 namespace device {
 inline bool validToken(const char *t,int amount,std::set<std::string> *held=nullptr) {
@@ -62,16 +63,11 @@ class Store {
     plain=(const char*)data.data();
     return plain.length()==n-overhead;
   }
-  // Older firmware must refuse a session with a locked split or a held note.
   bool encode(const JsonDocument &session,String &plain) {
     if (session.overflowed()) return false;
 #ifdef SMARTTHING_CROWPANEL
-    if (!session["float"].isUnbound()) {
-      JsonDocument envelope;
-      envelope["version"]=4;
-      if (!envelope["session"].set(session) || envelope.overflowed()) return false;
-      return serializeJson(envelope,plain)==measureJson(envelope);
-    }
+    if (!session["float"].isUnbound() || !session["dailyPending"].isUnbound())
+      return protectedSession(session,plain);
 #endif
     return serializeJson(session,plain)==measureJson(session);
   }
@@ -96,13 +92,9 @@ class Store {
     }
     String plain;
     if (exists!=ESP_OK || !read(plain) || deserializeJson(session,plain) ||
-        !session["float"].isUnbound()) return false;
+        !session["float"].isUnbound() || !session["dailyPending"].isUnbound()) return false;
 #ifdef SMARTTHING_CROWPANEL
-    if (session["version"]==4) {
-      JsonDocument nested;
-      if (!nested.set(session["session"]) || nested.overflowed() || !nested["float"].is<JsonObject>()) return false;
-      session=std::move(nested);
-    }
+    if (!unwrapSession(session)) return false;
 #endif
     return
            (session["version"]==1 || session["version"]==2 || session["version"]==3) && !session.overflowed();
@@ -122,6 +114,26 @@ class Store {
         nvs_commit(handle)!=ESP_OK) return false;
     return nvs_get_blob(handle,"rejected",check.data(),&n)==ESP_OK && blob==check;
   }
+#ifdef SMARTTHING_CROWPANEL
+  // Only public display text goes here. Never write the payment envelope.
+  // Stage the inactive slot before the journal atomically selects it with change.
+  bool readCards(bool slot,JsonDocument &cards) {
+    size_t n=0;
+    const char *name=slot?"cards1":"cards0";
+    if (nvs_get_blob(handle,name,nullptr,&n)!=ESP_OK || !n || n>12288) return false;
+    std::vector<uint8_t> buf(n);
+    return nvs_get_blob(handle,name,buf.data(),&n)==ESP_OK &&
+      !deserializeJson(cards,buf.data(),n) && !cards.overflowed();
+  }
+  bool stageCards(bool slot,JsonArrayConst cards) {
+    String text;
+    if (serializeJson(cards,text)!=measureJson(cards) || text.length()>12288) return false;
+    if (nvs_set_blob(handle,slot?"cards1":"cards0",text.c_str(),text.length())!=ESP_OK ||
+        nvs_commit(handle)!=ESP_OK) return false;
+    JsonDocument check;
+    return readCards(slot,check) && check.as<JsonArrayConst>()==cards;
+  }
+#endif
   bool forgetArchive() {
     esp_err_t rc=nvs_erase_key(handle,"rejected");
     return rc==ESP_ERR_NVS_NOT_FOUND || (rc==ESP_OK && nvs_commit(handle)==ESP_OK);

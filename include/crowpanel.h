@@ -164,14 +164,14 @@ void drawReceipt(int amount,const String& code) {
 namespace panel {
 // Six 64-cell lines at 2x, with a dated header and no divider rules.
 void worldBrief(const String &text,const String &next,const String &credits,
-                const String &notice,bool funded) {
+                const String &notice,bool funded,bool tenMinute) {
   epd.fillScreen(GxEPD_WHITE);
   label(10,6,3,"WORLD BRIEF");
   int start=text.indexOf('\n');
   if (start>=0) label(228,10,2,text.substring(0,start));
   label(614,10,2,"MENU  Top up");
   if (start<0) {
-    label(10,65,2,"06:00, 12:00 and 18:00 local time. One credit per edition.");
+    label(10,65,2,tenMinute?"Daily Mix / One credit per live news edition.":"06:00, 12:00 and 18:00 local time. One credit per edition.");
     label(10,95,2,"Brief Now buys an extra edition after confirmation.");
   } else {
     ++start;
@@ -194,3 +194,24 @@ void worldBrief(const String &text,const String &next,const String &credits,
 }
 
 #include "paper_chat.h"
+#include "brief_mix.h"
+
+namespace panel {
+void localCard(unsigned step,mix::Card item,const String &next,const String &credits,
+               const String &notice,bool funded) {
+
+  epd.fillScreen(GxEPD_WHITE);
+  label(10,8,3,"DAILY MIX");
+  label(614,10,2,"MENU  Top up");
+  chatLabel(396,27,FreeSansBold12pt7b,mix::title(mix::kind(step)),true);
+  const int y=(*item.by?99:116)+(*item.second?0:20);
+  chatLabel(396,y,FreeSerif18pt7b,item.first,true);
+  if (*item.second) chatLabel(396,y+41,FreeSerif18pt7b,item.second,true);
+  if (*item.by) chatLabel(396,175,FreeSansBold9pt7b,item.by,true);
+  label(10,199,2,notice.length()?notice:"Next: "+next);
+  label(10,224,2,credits);
+  label(10,247,2,breakdown);
+  label(404,228,2,funded?"OK  Brief Now - 1 credit":"OK  Check offer");
+  present();
+}
+}

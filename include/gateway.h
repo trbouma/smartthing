@@ -5,7 +5,7 @@
 #include <time.h>
 #include "trust.h"
 #include "tender.h"
-#include "brief.h"
+#include "daily.h"
 
 namespace gateway {
 constexpr char base[] = "https://compute.safebox.dev";
@@ -47,7 +47,7 @@ int request(const char *path, const String& body, JsonDocument& out,
   if (body.length()) http.addHeader("Content-Type","application/json");
   int status=body.length()?http.POST(body):http.GET();
   if (status==402 && http.header("X-Cashu")!=contract::challenge) status=-2;
-  if (status==200 || (!strcmp(path,brief::endpoint) && (status==402 || status==410 || status==502))) {
+  if (status==200 || ((!strcmp(path,brief::endpoint) || !strcmp(path,daily::endpoint)) && (status==402 || status==410 || status==502))) {
     if (http.getSize()>32768 || deserializeJson(out,http.getStream()) || out.overflowed()) status=-3;
   }
   http.end();
@@ -57,16 +57,16 @@ int request(const char *path, const String& body, JsonDocument& out,
 // A recovery needs the original edition, even after the feed snapshot expires.
 // Only new purchases ask for fresh reporting. Never replace a saved quote.
 bool briefing(bool retry,const JsonDocument &session,const char *active,int amount,
-              int required,tender::Plan &plan,String &offer,String &id,String &cut) {
+              int required,tender::Plan &plan,String &offer,String &id,String &cut,bool collection=false) {
   JsonDocument t;
   if (retry) {
-    if (request(brief::terms,"",t)!=200 || t["challenge"]!=contract::challenge ||
-        !brief::matches(t.as<JsonVariantConst>())) return false;
+    if (request(collection?daily::terms:brief::terms,"",t)!=200 || t["challenge"]!=contract::challenge ||
+        !(collection?daily::matches(t.as<JsonVariantConst>()):brief::matches(t.as<JsonVariantConst>()))) return false;
   } else {
-    if (request(brief::endpoint,"{}",t)!=402 ||
-        !brief::current(t.as<JsonVariantConst>(),time(nullptr))) return false;
+    if (request(collection?daily::endpoint:brief::endpoint,"{}",t)!=402 ||
+        !(collection?daily::current(t.as<JsonVariantConst>(),time(nullptr)):brief::current(t.as<JsonVariantConst>(),time(nullptr)))) return false;
     id=t["edition_id"].as<String>();
-    cut=t["cutoff"].as<String>();
+    cut=collection?t["date"].as<String>()+"T00:00:00Z":t["cutoff"].as<String>();
     if (!contract::hexKey(id.c_str()) || !brief::timestamp(cut.c_str())) return false;
   }
   if (!tender::choose(t.as<JsonVariantConst>(),session,active,amount,required,plan)) return false;

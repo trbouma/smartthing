@@ -1,5 +1,6 @@
 #include <Arduino.h>
 #include "gateway.h"
+#include "brief_mix.h"
 #include "block_feed.h"
 #include "panel.h"
 #include "device_store.h"
@@ -41,7 +42,8 @@ blockmonitor::Block latest;
 blockmonitor::Schedule blockSchedule;
 uint32_t monitorStart=0;
 String blockStatus;
-bool world=false,clockShown=false;
+bool dailyMix=false;
+bool world=false,clockShown=false,tenMinuteBrief=false;
 String edition,cutoff,zone;
 int queuedBrief=0;
 std::atomic<time_t> syncedAt{0};
@@ -55,13 +57,18 @@ tm localClock() {
   localtime_r(&now,&local);
   return local;
 }
+unsigned mixStep() { return (session["mixStep"] | 0u)%mix::cycle; }
 String nextBrief() {
   if (!clockReady()) return "Waiting for network time";
+  if (tenMinuteBrief) return String(brief::intervalNext(time(nullptr)).c_str())+(zone=="UTC"?" UTC":" Toronto")+" / "+mix::title(mix::kind(mix::advance(mixStep())));
   return String(brief::next(localClock()))+" "+(zone=="UTC"?"UTC":"Toronto");
 }
 bool validMode(JsonVariantConst d) {
   return (d["mode"]=="chatterbox") || d["mode"]=="blockmonitor" || d["mode"]=="why" || d["mode"]=="haiku" || d["mode"]=="trivia" ||
-    (supportsBrief && d["mode"]=="brief" && brief::supported(d["timezone"]));
+    (supportsBrief && d["mode"]=="brief" && brief::supported(d["timezone"]) &&
+     (d["dailyMix"].isUnbound() || (d["dailyMix"].is<bool>() &&
+       (!d["dailyMix"].as<bool>() || d["briefTen"]==true))) &&
+     (d["briefTen"].isUnbound() || d["briefTen"].is<bool>()));
 }
 void selectMode(JsonVariantConst config) {
   monitor=config["mode"]=="blockmonitor";
@@ -73,6 +80,8 @@ void selectMode(JsonVariantConst config) {
     configTime(0,0,"time.cloudflare.com","pool.ntp.org");
   }
   world=supportsBrief && config["mode"]=="brief";
+  tenMinuteBrief=world && config["briefTen"]==true;
+  dailyMix=tenMinuteBrief && config["dailyMix"]==true;
   edition=cutoff="";
   queuedBrief=0;
   if (world) {
@@ -169,7 +178,27 @@ void showBrief(const String &notice="") {
 #ifdef SMARTTHING_CROWPANEL
   stage=answer.length()?Stage::Done:Stage::Ready;
   clockShown=clockReady();
-  panel::worldBrief(answer,nextBrief(),funds(),notice,balance>0);
+  if (tenMinuteBrief && mix::kind(mixStep())!=mix::News && !session["showNews"].as<bool>())
+  {
+    auto step=mixStep();
+    auto card=mix::card(step,session["mixSeed"] | 0u);
+    daily::Card purchased;
+    if (dailyMix && session["cardSlot"].is<bool>()) {
+      unsigned cursor=session["cardCursor"] | 0u;
+      int i=daily::index(cursor,mix::kind(step));
+      if (i<0) {
+        // Only advance through the built-in deck on its own rounds.
+        card=mix::card((cursor/10)*5+step%5,session["mixSeed"] | 0u);
+      } else {
+        JsonDocument cache;
+        if (store.readCards(session["cardSlot"].as<bool>(),cache) &&
+            purchased.parse(cache[i].as<std::string>(),mix::kind(step)==mix::Poetry))
+          card={purchased.first.c_str(),purchased.second.c_str(),purchased.by.c_str()};
+      }
+    }
+    panel::localCard(step,card,nextBrief(),funds(),notice,balance>0);
+  }
+  else panel::worldBrief(answer,nextBrief(),funds(),notice,balance>0,tenMinuteBrief);
   reviewTime=millis();
 #endif
 }
@@ -235,7 +264,8 @@ bool restore() {
     if (chat.turn<0 || chat.turn>2 || (!chat.turn && chat.topic!=q)) return false;
   }
   if (world) {
-    if (session["phase"]=="poll" || !session["briefSlot"].is<int>()) return false;
+    if (session["phase"]=="poll" || !session["briefSlot"].is<int>() ||
+        (tenMinuteBrief && (!session["briefTick"].is<int>() || session["briefTick"].as<int>()<0))) return false;
     if (session["phase"]=="pending") {
       edition=session["edition"].as<String>();
       cutoff=session["cutoff"].as<String>();
@@ -285,6 +315,14 @@ bool checkpoint(const char *phase) {
   session["mode"]=modeName();
   if (world) {
     session["timezone"]=zone;
+    session["briefTen"]=tenMinuteBrief;
+    if (dailyMix) session["dailyMix"]=true;
+    else session.remove("dailyMix");
+    if (tenMinuteBrief) {
+      if (session["briefTick"].isUnbound()) session["briefTick"]=0;
+      if (session["mixSeed"].isUnbound()) session["mixSeed"]=esp_random();
+      if (session["mixStep"].isUnbound()) session["mixStep"]=0;
+    }
     if (session["briefSlot"].isUnbound()) session["briefSlot"]=0;
     session["edition"]=edition;
     session["cutoff"]=cutoff;
@@ -429,6 +467,26 @@ void load(char *data) {
     Serial.println(modeName());
     return;
   }
+  if (supportsBrief && d["cmd"]=="daily_probe") {
+    Serial.println("DAILY MIX 1");
+    return;
+  }
+  if (tenMinuteBrief && d["cmd"]=="daily_status") {
+    Serial.printf("DAILY %d LAST %d PENDING %d\n",dailyMix,session["cardDay"] | 0,session["dailyPending"].as<bool>());
+    return;
+  }
+  if (supportsBrief && d["cmd"]=="brief_interval") {
+    Serial.println("BRIEF MIX 600");
+    return;
+  }
+  if (tenMinuteBrief && d["cmd"]=="mix_status") {
+    Serial.printf("MIX %u NEXT %s\n",mixStep(),mix::title(mix::kind(mix::advance(mixStep()))));
+    return;
+  }
+  if (supportsBrief && world && d["cmd"]=="brief_status") {
+    Serial.printf("WIFI %d CLOCK %d EDITION %d\n",WiFi.status()==WL_CONNECTED,clockReady(),answer.length()>0);
+    return;
+  }
   if (supportsBrief && d["cmd"]=="brief") {
     Serial.println("BRIEF 1");
     return;
@@ -455,7 +513,7 @@ void load(char *data) {
       else Serial.printf("CHATTERBOX %u\n",unsigned(modes::chatSeconds));
       return;
     }
-    Serial.println(monitor?"BLOCKMONITOR 600":world && standalone?"BRIEF 06 12 18":hourly && standalone && balance?"HOURLY":"MANUAL");
+    Serial.println(monitor?"BLOCKMONITOR 600":world && standalone?(tenMinuteBrief?"MIX 600":"BRIEF 06 12 18"):hourly && standalone && balance?"HOURLY":"MANUAL");
     return;
   }
   if (d["cmd"]=="modes") {
@@ -484,6 +542,7 @@ void load(char *data) {
     }
 #endif
     selectMode(d.as<JsonVariantConst>());
+    if (tenMinuteBrief) session["showNews"]=false;
     question=seed;
     answer=change=ticket=offer="";
     page=0;
@@ -770,13 +829,13 @@ void collect() {
 }
 #endif
 
-void settleLocal() {
+void settleLocal(bool collection=false) {
   // Keep the last durable pending request until the replacement is verified.
   if (balance<1 || tenderAmount<balance || (tenderAmount>1 &&
       !uniqueRefill(change.c_str(),tenderAmount-1)) ||
       (tenderAmount==1 && change.length())) return rejectStorage();
-  answer.trim();
-  if (!answer.length() || strcasestr(answer.c_str(),"cashuB") || strcasestr(answer.c_str(),"cashuA")) {
+  if (!collection) answer.trim();
+  if (!collection && (!answer.length() || strcasestr(answer.c_str(),"cashuB") || strcasestr(answer.c_str(),"cashuA"))) {
     return rejectStorage();
   }
   if (world) { edition=cutoff=""; question=brief::prompt; }
@@ -798,7 +857,9 @@ void settleLocal() {
   key=device::randomId();
   ticket=offer=change="";
   makeBody();
-  if (!checkpoint("answer")) return rejectStorage();
+  if (collection) session.remove("dailyPending");
+  if (!checkpoint(collection && !answer.length()?"ready":"answer")) return rejectStorage();
+  if (collection) return showBrief("Daily collection saved. 1 credit spent.");
   page=0;
 #ifdef SMARTTHING_CROWPANEL
   if (chatter && (tenderAmount>1 || giveaway::available(session)) &&
@@ -846,11 +907,13 @@ void waitForReceipt() {
   draw("Pending","Waiting for the gateway receipt. Check again without paying twice.","Check receipt");
 }
 
-void check(bool paid) {
+void check(bool paid,bool collection=false) {
   recoveryNonce="";
   if (monitor) return;
   panel::refillLink=false;
   bool retry=stage==Stage::Retry;
+  if (retry) collection=session["dailyPending"].as<bool>();
+  if (collection && (!dailyMix || !paid || !standalone)) return;
   const time_t manualStart=world && paid && stage==Stage::Review ? time(nullptr) : 0;
   if (chatter && paid) chat.beginTurn();
   if (trivia && hourly) triviaSchedule.onRequest(millis(),paid,retry);
@@ -860,7 +923,7 @@ void check(bool paid) {
   tender::Plan plan;
   const int required=!standalone?0:(retry || stage==Stage::Review)?int(batchMask):-1;
   if ((world && !clockReady()) || !gateway::connect() ||
-      !(world ? gateway::briefing(retry,session,token,balance,required,plan,current,edition,cutoff)
+      !(world ? gateway::briefing(retry,session,token,balance,required,plan,current,edition,cutoff,collection)
               : gateway::quote(body,early,balance,current,session,token,required,plan)) ||
       ((retry || stage==Stage::Review) && current!=offer)) {
     if (chatter && !retry) return showChat("Wi-Fi or offer unavailable. No payment sent. Retry in 10 minutes.");
@@ -901,12 +964,13 @@ void check(bool paid) {
                 retry?"Retry same request":"Check offer");
   }
   if (standalone) {
+    if (collection && !retry) session["dailyPending"]=true;
     if (!retry && !checkpoint("pending")) return rejectStorage();
   } else if (!authorized("prepare","proceed")) return pauseSession();
   stage=Stage::Retry;
-  draw("Asking Mistral","Waiting for Clear402 to confirm payment.");
+  draw(collection?"Daily collection":"Asking Mistral","Waiting for Clear402 to confirm payment.");
   JsonDocument result;
-  int code=gateway::request(world?brief::endpoint:gateway::chat,body,result,batchMask?batch.c_str():token,nullptr,key.c_str(),offer.c_str());
+  int code=gateway::request(collection?daily::endpoint:world?brief::endpoint:gateway::chat,body,result,batchMask?batch.c_str():token,nullptr,key.c_str(),offer.c_str());
   if (code==409 || code==400) {
     panel::refillLink=false;
     stage=Stage::Blocked;
@@ -916,18 +980,38 @@ void check(bool paid) {
     // Only an explicit pre-settlement refusal on the first attempt is safe to abandon.
     if (!retry && (code==410 || code==502) && result["error"]["code"]=="clear402_error") {
       batchMask=0;
+      if (collection) session.remove("dailyPending");
       edition=cutoff=offer=body="";
       if (!checkpoint(answer.length()?"answer":"ready")) return rejectStorage();
       return showBrief("No charge. Briefing unavailable.");
     }
+#ifdef SMARTTHING_CROWPANEL
+    if (collection) {
+      if (code!=200 || !daily::receipt(result.as<JsonVariantConst>(),edition.c_str(),
+              cutoff.substring(0,10).c_str(),tenderAmount,token))
+        return draw("Unconfirmed","Resume this same collection before buying again.","Resume purchase");
+      bool slot=!session["cardSlot"].as<bool>();
+      if (!store.stageCards(slot,result["cards"].as<JsonArrayConst>()))
+        return draw("Cache unavailable","Keep the saved purchase and resume it.","Resume purchase");
+      if (tenderAmount>1) change=result["payment"]["change_token"].as<String>();
+      result.clear();
+      session["cardSlot"]=slot;
+      session["cardDay"]=session["dailyAttempt"].as<int>();
+      session["cardCursor"]=0;
+      return settleLocal(true);
+    }
+#endif
     std::string lines;
     if (code!=200 || !brief::receipt(result.as<JsonVariantConst>(),edition.c_str(),cutoff.c_str(),
                                      tenderAmount,token,lines))
       return draw("Unconfirmed","Resume this exact edition before buying another.","Resume purchase");
+    if (tenMinuteBrief) session["showNews"]=true;
     answer=lines.c_str();
     if (answer.length()!=lines.size()) return rejectStorage();
     if (tenderAmount>1) change=result["payment"]["change_token"].as<String>();
-    queuedBrief=brief::afterManual(manualStart,time(nullptr),session["briefSlot"] | 0);
+    queuedBrief=tenMinuteBrief
+      ? brief::intervalAfterManual(manualStart,time(nullptr),session["briefTick"] | 0)
+      : brief::afterManual(manualStart,time(nullptr),session["briefSlot"] | 0);
     return settleLocal();
   }
   auto outcome=contract::assess(result.as<JsonVariantConst>(),early,tenderAmount,token);
@@ -1126,14 +1210,33 @@ void loop() {
   if (world && standalone && storageReady &&
       (stage==Stage::Ready || stage==Stage::Done || stage==Stage::Review)) {
     bool synced=clockReady();
-    const int last=session["briefSlot"] | 0;
-    int due=brief::due(localClock(),last,synced);
+    if (dailyMix && stage!=Stage::Review && balance && WiFi.status()==WL_CONNECTED) {
+      int day=daily::due(localClock(),session["dailyAttempt"] | 0,synced);
+      if (day) {
+        // Reserve this date durably before any network I/O. Never catch up.
+        session["dailyAttempt"]=day;
+        if (!store.save(session)) return rejectStorage();
+        stage=Stage::Ready;
+        return check(true,true);
+      }
+    }
+    const char *watermark=tenMinuteBrief?"briefTick":"briefSlot";
+    const int last=session[watermark] | 0;
+    int due=tenMinuteBrief?brief::intervalDue(time(nullptr),last,synced):brief::due(localClock(),last,synced);
     if (synced && queuedBrief>last && !due) due=queuedBrief;
     queuedBrief=0;
     if (due) {
       // Consume the local slot before network I/O, including offline/unfunded skips.
-      session["briefSlot"]=due;
-      if (session["briefSlot"].as<int>()!=due || !store.save(session)) return rejectStorage();
+      session[watermark]=due;
+      if (tenMinuteBrief) {
+        session["mixStep"]=mix::advance(mixStep());
+        if (dailyMix && session["cardSlot"].is<bool>())
+          session["cardCursor"]=((session["cardCursor"] | 0u)+1)%160;
+        session["showNews"]=false;
+        if (session.overflowed()) return rejectStorage();
+      }
+      if (session[watermark].as<int>()!=due || !store.save(session)) return rejectStorage();
+      if (tenMinuteBrief && mix::kind(mixStep())!=mix::News) return showBrief();
       if (!balance || WiFi.status()!=WL_CONNECTED) return showBrief("Scheduled edition skipped. Check Wi-Fi and credits.");
       stage=Stage::Ready;
       check(true);

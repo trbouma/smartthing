@@ -7,8 +7,8 @@
 namespace contract {
 constexpr char model[] = "openrouter://mistralai/mistral-small-3.2-24b-instruct";
 constexpr char challenge[] = "creqAo2FhAWF1dGNtdS0wMDgwNTdmMTA0NzkzODNmYW2BeB9odHRwczovL2JyYXppbC1taW50LnNhZmVib3guZGV2";
-inline bool asset(JsonVariantConst t) {
-  return t["model"]==model &&
+inline bool asset(JsonVariantConst t,const char *expected=model) {
+  return t["model"]==expected &&
     t["mint"]=="https://brazil-mint.safebox.dev" && t["unit"]=="cmu-008057f10479383f" &&
     t["keyset"]=="01cce3f368fe30d2557424c024ad6f6d5320f7934129c7d6b914fd9e2e5e3354e7" &&
     t["price"].is<int>() && t["price"]==1 &&
