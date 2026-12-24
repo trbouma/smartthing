@@ -1,6 +1,6 @@
 # 004 — Ambient and On-Demand Intelligence
 
-**24 December 2026 · CrowPanel pilot · Daily Mix and World Brief**
+**24 December 2026 · Live CrowPanel pilot · Daily Mix and World Brief**
 
 [Visitor overview](../website/milestone-004.md) · [001 — Funded Things](001-funded-things.md) · [002 — Application Architecture](002-smartthing-application-architecture.md) · [World Brief setup](../README.md#world-brief-on-crowpanel)
 
@@ -69,7 +69,29 @@ available. With a synchronized clock, local cards can continue after the
 allowance runs out. A Bluetooth top-up from OakGate restores purchasing
 power.
 
-## What the pilot demonstrated
+## Live test — 24 December 2026
+
+**Two on-demand purchases left the next scheduled news turn in place.**
+The funded CrowPanel was running Daily Mix. Clear402 recorded two
+GDELT editions through Brief Now, followed by the standard World Brief
+on the 10:10 Toronto news turn.
+
+| Reporting cutoff (Toronto, EST) | Request | OpenRouter model | Developments | Credits charged |
+| --- | --- | --- | ---: | ---: |
+| 09:58:36 | Brief Now · GDELT | NVIDIA Nemotron 3.5 Super VL | 2 | 1 |
+| 10:00:50 | Brief Now · GDELT | NVIDIA Nemotron 3.5 Super VL | 2 | 1 |
+| 10:10:05 | Scheduled · Standard | Mistral Small 3.2 | 1 | 1 |
+
+Each GDELT edition cited two sources. The standard edition cited one.
+For all three purchases, the model in the saved response matched the
+dispatch record. Each had a settlement event and no pending answer.
+Clear402 charged **three Clear Brazil Inference Credits in total**.
+
+The times above identify the reporting snapshots. They establish the
+order of editions and which service handled each one. They do not measure
+button-to-display latency or how long each brief remained on screen.
+
+### Earlier recovery test
 
 A funded CrowPanel requested a scheduled World Brief. After an interruption,
 the operator selected **Resume purchase** and the news appeared. Clear402
@@ -79,8 +101,7 @@ remains open.
 
 The morning collection is enabled on the pilot. The firmware accepted the
 live unpaid offer, and local tests covered recovery after a date change.
-The first paid morning collection and a timed observation of Brief Now
-returning to the rotation remain field checks.
+The first paid morning collection remains a separate field check.
 
 ## Fresher coverage at one credit
 

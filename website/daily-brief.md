@@ -20,9 +20,9 @@ checked the headlines. A headline can describe an older event. If no
 GDELT offer is available, the panel keeps the current screen and skips
 payment. The next scheduled turn stays in place.
 
-**CrowPanel pilot.** A scheduled briefing appeared after a successful
-payment recovery with one credit charged. [See how Brief Now fits into
-a ten-minute rotation](milestone-004.md).
+**Live CrowPanel test.** Two GDELT requests left the 10:10 AM scheduled
+World Brief in place. All three purchases settled at one credit each.
+[Read the pilot results](milestone-004.md#what-happened-on-the-crowpanel).
 
 ## Daily Mix
 

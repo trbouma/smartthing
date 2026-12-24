@@ -52,6 +52,20 @@ The regular rhythm is **ambient intelligence**. You can glance at the
 display whenever you like. The decision to buy a briefing between turns
 is **on-demand intelligence**. Both draw on the same prepaid allowance.
 
+## What happened on the CrowPanel
+
+On **24 December 2026**, we tried Brief Now twice during Daily Mix.
+Would the display still buy the next scheduled edition?
+
+It did. The two on-demand briefs used NVIDIA Nemotron to summarize
+GDELT headlines. Each covered two developments and cited two sources.
+The regular World Brief followed on the **10:10 AM Toronto news turn**,
+using Mistral Small and a full day of reporting.
+
+Clear402 confirmed all three purchases. **One credit each, three credits
+in total.** If you ask for news just before a scheduled turn, you’re
+buying an extra edition and the next one is still on the clock.
+
 ## What does a credit buy?
 
 **One World Brief** gives you up to three developments and a short
