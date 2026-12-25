@@ -160,6 +160,11 @@ and the last twelve characters of the block hash. **Checked** is the time
 of the last successful refresh. Multiple blocks may arrive between checks,
 or the same block may still be the latest.
 
+On CrowPanel, standalone Block Monitor uses the same seven windows as Daily
+Mix and refreshes the [BTC/USD price](https://mempool.space/api/v1/prices)
+on each ten-minute check. If the quote fails, the header shows **USD unavailable**.
+The footer retains the hash suffix, exact byte count and weight.
+
 [Update the firmware](#build-and-install) once. To switch an idle standalone
 device using its saved Wi-Fi, choose the matching target.
 

@@ -2,11 +2,10 @@
 #include <Fonts/FreeSansBold24pt7b.h>
 #include "blockmonitor.h"
 
-namespace mixblock {
+namespace blockpage {
 constexpr uint16_t ink=0, paper=0xffff;
 inline void draw(Adafruit_GFX &screen,const blockmonitor::Block &block,
-                 const char *mined,const char *status,const char *quote,const char *next,
-                 const char *credits,const char *notice,bool funded) {
+                 const char *mined,const char *status,const char *quote) {
   screen.fillScreen(paper);
   screen.setTextWrap(false);
   auto text=[&](int x,int y,const char *s,int scale=2,uint16_t color=ink) {
@@ -58,10 +57,24 @@ inline void draw(Adafruit_GFX &screen,const blockmonitor::Block &block,
     text(180,92,"Block height unavailable",3);
   }
   screen.drawFastHLine(10,208,772,ink);
-  text(10,219,*notice?notice:next);
-  if (!*notice) text(782-12*int(strlen(status)),219,status);
-  text(10,245,credits);
-  text(636,245,"MENU  Top up");
-  text(264,245,funded?"OK  Brief Now - 1 credit":"OK  Check offer");
+  text(782-12*int(strlen(status)),219,status);
+}
+
+inline void standalone(Adafruit_GFX &screen,const blockmonitor::Block &block,
+                       const char *mined,const char *status,const char *quote,bool refill) {
+  draw(screen,block,mined,status,quote);
+  screen.setCursor(10,219);
+  screen.print("mempool.space / 10 min");
+  if (block.height) {
+    char details[64];
+    snprintf(details,sizeof details,"...%s  %u bytes  %u WU",
+             block.suffix,unsigned(block.bytes),unsigned(block.weight));
+    screen.setCursor(10,245);
+    screen.print(details);
+  }
+  if (refill) {
+    screen.setCursor(636,245);
+    screen.print("MENU  Top up");
+  }
 }
 }

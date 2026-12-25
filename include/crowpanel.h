@@ -120,21 +120,9 @@ void draw(const String& title,const String& message,const String& action="",
   present();
 }
 
-void blockStats(const blockmonitor::Block &b,const String &mined) {
-  if (b.height) {
-    label(18,62,6,"#"+String(b.height));
-    label(18,131,2,mined);
-    label(18,166,2,"Hash ..."+String(b.suffix));
-    label(400,63,3,String(b.transactions)+" transactions");
-    label(400,111,3,String(b.bytes)+" bytes");
-    label(400,159,3,String(b.weight)+" WU");
-  } else center(108,"Latest Bitcoin block",3);
-}
-
-void blockScreen(const blockmonitor::Block &b,const String &mined,const String &status) {
-  frame("Bitcoin Block Monitor","",status);
-  blockStats(b,mined);
-  label(452,230,2,"mempool.space / 10 min");
+void blockScreen(const blockmonitor::Block &block,const String &mined,const String &status,
+                 const char *quote) {
+  blockpage::standalone(epd,block,mined.c_str(),status.c_str(),quote,standaloneHeader && refillLink);
   present();
 }
 
@@ -178,9 +166,11 @@ void briefFooter(const String &next,const String &credits,const String &notice,b
 
 void mixBlock(const blockmonitor::Block &block,const String &mined,const String &status,
               const char *quote,const String &next,const String &credits,const String &notice,bool funded) {
-  String upcoming="Next: "+next;
-  mixblock::draw(epd,block,mined.c_str(),status.c_str(),quote,upcoming.c_str(),
-                 credits.c_str(),notice.c_str(),funded);
+  blockpage::draw(epd,block,mined.c_str(),notice.length()?"":status.c_str(),quote);
+  label(10,219,2,notice.length()?notice:"Next: "+next);
+  label(10,245,2,credits);
+  label(636,245,2,"MENU  Top up");
+  label(264,245,2,funded?"OK  Brief Now - 1 credit":"OK  Check offer");
   present();
 }
 

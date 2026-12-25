@@ -42,6 +42,9 @@ blockmonitor::Block latest;
 blockmonitor::Schedule blockSchedule;
 uint32_t monitorStart=0;
 String blockStatus;
+#ifdef SMARTTHING_CROWPANEL
+static char blockQuote[24]={};
+#endif
 bool mixBlockChecked=false;
 bool dailyMix=false;
 bool world=false,clockShown=false,tenMinuteBrief=false;
@@ -76,6 +79,9 @@ void selectMode(JsonVariantConst config) {
   monitor=config["mode"]=="blockmonitor";
   if (monitor) {
     latest={};
+#ifdef SMARTTHING_CROWPANEL
+    blockQuote[0]=0;
+#endif
     blockSchedule={};
     monitorStart=millis();
     blockStatus="Connecting...";
@@ -158,7 +164,12 @@ void showBlock() {
   panel::countdownSeconds=0;
   panel::breakdown="";
   panel::refillLink=canRefill();
-  panel::blockScreen(latest,utcStamp(latest.timestamp,"%Y-%m-%d %H:%M UTC"),blockStatus);
+  String mined=utcStamp(latest.timestamp,"%Y-%m-%d %H:%M UTC");
+#ifdef SMARTTHING_CROWPANEL
+  panel::blockScreen(latest,mined,blockStatus,blockQuote);
+#else
+  panel::blockScreen(latest,mined,blockStatus);
+#endif
 }
 
 void updateBlock() {
@@ -167,7 +178,12 @@ void updateBlock() {
   bool online=WiFi.status()==WL_CONNECTED && time(nullptr)>=1767225600;
   if (!online && !blockSchedule.started && now-monitorStart<30000) return;
   blockSchedule.mark(now);
-  if (online && blockmonitor::fetch(latest)) {
+  bool fresh=online && blockmonitor::fetch(latest);
+#ifdef SMARTTHING_CROWPANEL
+  if (online) blockmonitor::fetchUsd(blockQuote);
+  else blockQuote[0]=0;
+#endif
+  if (fresh) {
     blockStatus=utcStamp(time(nullptr),"Checked %H:%M UTC");
   } else {
     blockStatus=latest.height?"Stale / retry in 10 min":"Offline / retry in 10 min";
@@ -177,20 +193,19 @@ void updateBlock() {
 }
 
 #ifdef SMARTTHING_CROWPANEL
-static char mixQuote[24]={};
 bool showMixBlock(const String &notice) {
   bool fresh=false;
   // Redrawing after a menu visit must not trigger another HTTPS request.
   if (!mixBlockChecked && clockShown && WiFi.status()==WL_CONNECTED) {
     mixBlockChecked=true;
     fresh=blockmonitor::fetch(latest);
-    blockmonitor::fetchUsd(mixQuote);
+    blockmonitor::fetchUsd(blockQuote);
     blockStatus=fresh?utcStamp(time(nullptr),"Checked %H:%M UTC"):
                 String(latest.height?"Stale / update failed":"Update failed");
   }
   panel::mixBlock(latest,utcStamp(latest.timestamp,"%Y-%m-%d %H:%M UTC"),
                   mixBlockChecked?blockStatus:String(latest.height?"Stale / offline":"Waiting for network"),
-                  mixBlockChecked?mixQuote:"",nextBrief(),funds(),notice,balance>0);
+                  mixBlockChecked?blockQuote:"",nextBrief(),funds(),notice,balance>0);
   reviewTime=millis();
   return fresh && panel::healthy();
 }
@@ -518,8 +533,8 @@ void load(char *data) {
     mixBlockChecked=false;
     if (showMixBlock("")) {
       Serial.printf("BLOCK %lu",static_cast<unsigned long>(latest.height));
-      if (d["price"]==true) Serial.printf(" %s",*mixQuote?mixQuote:"USD unavailable");
-      if (d["price"]==true && *mixQuote) Serial.print(" mempool.space");
+      if (d["price"]==true) Serial.printf(" %s",*blockQuote?blockQuote:"USD unavailable");
+      if (d["price"]==true && *blockQuote) Serial.print(" mempool.space");
       Serial.println();
     }
     else Serial.println("BLOCK unavailable");
