@@ -1,5 +1,6 @@
 #pragma once
 #include <SPI.h>
+#include "mix_block.h"
 #include <GxEPD2_BW.h>
 
 namespace panel {
@@ -119,8 +120,7 @@ void draw(const String& title,const String& message,const String& action="",
   present();
 }
 
-void blockScreen(const blockmonitor::Block &b,const String &mined,const String &status) {
-  frame("Bitcoin Block Monitor","",status);
+void blockStats(const blockmonitor::Block &b,const String &mined) {
   if (b.height) {
     label(18,62,6,"#"+String(b.height));
     label(18,131,2,mined);
@@ -129,6 +129,11 @@ void blockScreen(const blockmonitor::Block &b,const String &mined,const String &
     label(400,111,3,String(b.bytes)+" bytes");
     label(400,159,3,String(b.weight)+" WU");
   } else center(108,"Latest Bitcoin block",3);
+}
+
+void blockScreen(const blockmonitor::Block &b,const String &mined,const String &status) {
+  frame("Bitcoin Block Monitor","",status);
+  blockStats(b,mined);
   label(452,230,2,"mempool.space / 10 min");
   present();
 }
@@ -163,6 +168,22 @@ void drawReceipt(int amount,const String& code) {
 
 namespace panel {
 // Six 64-cell lines at 2x, with a dated header and no divider rules.
+void briefFooter(const String &next,const String &credits,const String &notice,bool funded) {
+  label(10,199,2,notice.length()?notice:"Next: "+next);
+  label(10,224,2,credits);
+  label(10,247,2,breakdown);
+  label(404,228,2,funded?"OK  Brief Now - 1 credit":"OK  Check offer");
+  present();
+}
+
+void mixBlock(const blockmonitor::Block &block,const String &mined,const String &status,
+              const char *quote,const String &next,const String &credits,const String &notice,bool funded) {
+  String upcoming="Next: "+next;
+  mixblock::draw(epd,block,mined.c_str(),status.c_str(),quote,upcoming.c_str(),
+                 credits.c_str(),notice.c_str(),funded);
+  present();
+}
+
 void worldBrief(const String &text,const String &next,const String &credits,
                 const String &notice,bool funded,bool tenMinute) {
   epd.fillScreen(GxEPD_WHITE);
@@ -185,11 +206,7 @@ void worldBrief(const String &text,const String &next,const String &credits,
       start=end+1;
     }
   }
-  label(10,199,2,notice.length()?notice:"Next: "+next);
-  label(10,224,2,credits);
-  label(10,247,2,breakdown);
-  label(404,228,2,funded?"OK  Brief Now - 1 credit":"OK  Check offer");
-  present();
+  briefFooter(next,credits,notice,funded);
 }
 }
 
@@ -208,10 +225,6 @@ void localCard(unsigned step,mix::Card item,const String &next,const String &cre
   chatLabel(396,y,FreeSerif18pt7b,item.first,true);
   if (*item.second) chatLabel(396,y+41,FreeSerif18pt7b,item.second,true);
   if (*item.by) chatLabel(396,175,FreeSansBold9pt7b,item.by,true);
-  label(10,199,2,notice.length()?notice:"Next: "+next);
-  label(10,224,2,credits);
-  label(10,247,2,breakdown);
-  label(404,228,2,funded?"OK  Brief Now - 1 credit":"OK  Check offer");
-  present();
+  briefFooter(next,credits,notice,funded);
 }
 }

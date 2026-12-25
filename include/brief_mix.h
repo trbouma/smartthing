@@ -3,13 +3,20 @@
 
 namespace mix {
 // Each round starts with a free card. Only News enters the payment path.
-enum Kind { History, News, Motivation, Poetry, Household };
+enum Kind { History, News, Motivation, Poetry, Household, Block };
 constexpr unsigned count=16;
-constexpr unsigned cycle=5*count;
-inline Kind kind(unsigned step) { return Kind(step%5); }
-inline unsigned advance(unsigned step) { return (step+1)%cycle; }
+// Preserve saved positions 0..79. Each round gets one extra block page
+// at 80..95 so an upgrade cannot reinterpret a saved turn as news.
+constexpr unsigned deckSteps=5*count;
+constexpr unsigned cycle=deckSteps+count;
+inline Kind kind(unsigned step) { return step>=deckSteps?Block:Kind(step%5); }
+inline unsigned advance(unsigned step) {
+  if (kind(step)==Household) return deckSteps+step/5;
+  if (kind(step)==Block) return ((step-deckSteps+1)%count)*5;
+  return step+1;
+}
 inline const char* title(Kind k) {
-  static const char* names[]={"History","World Brief","A little motivation","Poetry","Around the house"};
+  static const char* names[]={"History","World Brief","A little motivation","Poetry","Around the house","Block Monitor"};
   return names[k];
 }
 // An odd stride visits every card in a power-of-two deck before repeating.

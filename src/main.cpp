@@ -42,6 +42,7 @@ blockmonitor::Block latest;
 blockmonitor::Schedule blockSchedule;
 uint32_t monitorStart=0;
 String blockStatus;
+bool mixBlockChecked=false;
 bool dailyMix=false;
 bool world=false,clockShown=false,tenMinuteBrief=false;
 String edition,cutoff,zone;
@@ -71,6 +72,7 @@ bool validMode(JsonVariantConst d) {
      (d["briefTen"].isUnbound() || d["briefTen"].is<bool>()));
 }
 void selectMode(JsonVariantConst config) {
+  mixBlockChecked=false;
   monitor=config["mode"]=="blockmonitor";
   if (monitor) {
     latest={};
@@ -174,6 +176,26 @@ void updateBlock() {
   showBlock();
 }
 
+#ifdef SMARTTHING_CROWPANEL
+static char mixQuote[24]={};
+bool showMixBlock(const String &notice) {
+  bool fresh=false;
+  // Redrawing after a menu visit must not trigger another HTTPS request.
+  if (!mixBlockChecked && clockShown && WiFi.status()==WL_CONNECTED) {
+    mixBlockChecked=true;
+    fresh=blockmonitor::fetch(latest);
+    blockmonitor::fetchUsd(mixQuote);
+    blockStatus=fresh?utcStamp(time(nullptr),"Checked %H:%M UTC"):
+                String(latest.height?"Stale / update failed":"Update failed");
+  }
+  panel::mixBlock(latest,utcStamp(latest.timestamp,"%Y-%m-%d %H:%M UTC"),
+                  mixBlockChecked?blockStatus:String(latest.height?"Stale / offline":"Waiting for network"),
+                  mixBlockChecked?mixQuote:"",nextBrief(),funds(),notice,balance>0);
+  reviewTime=millis();
+  return fresh && panel::healthy();
+}
+#endif
+
 void showBrief(const String &notice="") {
 #ifdef SMARTTHING_CROWPANEL
   stage=answer.length()?Stage::Done:Stage::Ready;
@@ -181,6 +203,10 @@ void showBrief(const String &notice="") {
   if (tenMinuteBrief && mix::kind(mixStep())!=mix::News && !session["showNews"].as<bool>())
   {
     auto step=mixStep();
+    if (mix::kind(step)==mix::Block) {
+      showMixBlock(notice);
+      return;
+    }
     auto card=mix::card(step,session["mixSeed"] | 0u);
     daily::Card purchased;
     if (dailyMix && session["cardSlot"].is<bool>()) {
@@ -483,6 +509,23 @@ void load(char *data) {
     Serial.println("BRIEF MIX 600");
     return;
   }
+#ifdef SMARTTHING_CROWPANEL
+  // One screen only. Leave the persisted turn, news flag and clock slot alone.
+  if (d["cmd"]=="mix_block") {
+    if (!tenMinuteBrief || !storageReady || !canRefill() || !clockReady() ||
+        WiFi.status()!=WL_CONNECTED) { Serial.println("REJECT"); return; }
+    clockShown=true;
+    mixBlockChecked=false;
+    if (showMixBlock("")) {
+      Serial.printf("BLOCK %lu",static_cast<unsigned long>(latest.height));
+      if (d["price"]==true) Serial.printf(" %s",*mixQuote?mixQuote:"USD unavailable");
+      if (d["price"]==true && *mixQuote) Serial.print(" mempool.space");
+      Serial.println();
+    }
+    else Serial.println("BLOCK unavailable");
+    return;
+  }
+#endif
   if (tenMinuteBrief && d["cmd"]=="mix_status") {
     Serial.printf("MIX %u NEXT %s\n",mixStep(),mix::title(mix::kind(mix::advance(mixStep()))));
     return;
@@ -1240,8 +1283,10 @@ void loop() {
       // Consume the local slot before network I/O, including offline/unfunded skips.
       session[watermark]=due;
       if (tenMinuteBrief) {
+        mixBlockChecked=false;
         session["mixStep"]=mix::advance(mixStep());
-        if (dailyMix && session["cardSlot"].is<bool>())
+        // The collection cursor counts the original five turns only.
+        if (dailyMix && mix::kind(mixStep())!=mix::Block && session["cardSlot"].is<bool>())
           session["cardCursor"]=((session["cardCursor"] | 0u)+1)%160;
         session["showNews"]=false;
         if (session.overflowed()) return rejectStorage();
@@ -1253,7 +1298,9 @@ void loop() {
       check(true);
       return;
     }
-    if (stage!=Stage::Review && synced!=clockShown) return showBrief();
+    if (stage!=Stage::Review && (synced!=clockShown ||
+        (tenMinuteBrief && synced && !mixBlockChecked && mix::kind(mixStep())==mix::Block &&
+         !session["showNews"].as<bool>() && WiFi.status()==WL_CONNECTED))) return showBrief();
   }
   // A scheduled request consumes this loop iteration, including any coincident tap.
   if (triviaSchedule.due(millis(),standalone && hourly && storageReady && trivia,balance,

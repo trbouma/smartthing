@@ -74,7 +74,7 @@ inline bool receipt(JsonVariantConst r,const char *id,const char *date,int amoun
 // Alternate downloaded and built-in cards in each category. Sixteen rounds
 // per deck give 32 different cards per category before cycling.
 inline int index(unsigned cursor,mix::Kind k) {
-  if (k==mix::News || (cursor/5)%2) return -1;
+  if (k==mix::News || k==mix::Block || (cursor/5)%2) return -1;
   unsigned deck=k==mix::History?0:unsigned(k)-1;
   return 16*deck+(cursor/10)%16;
 }

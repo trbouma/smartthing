@@ -82,8 +82,8 @@ keep showing saved cards.
 
 ## How long will the allowance last?
 
-Daily Mix changes every ten minutes. News comes around every 50 minutes.
-That’s up to **30 credits in 24 hours** with the morning collection enabled.
+Daily Mix changes every ten minutes. News comes around every hour.
+That’s up to **25 credits in 24 hours** with the morning collection enabled.
 Each extra Brief Now costs one more. If the next scheduled turn is news,
 you can save a credit by waiting for it.
 

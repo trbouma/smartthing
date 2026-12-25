@@ -18,9 +18,9 @@ purchase a reader decides to make in the moment.
 
 **Ambient intelligence** means the display chooses what to present next
 within a schedule the owner has selected. Daily Mix advances at ten-minute
-clock boundaries through history, World Brief, encouragement, poetry and
-a household tip. It can show a stored card without contacting a model.
-Every fifth turn is a scheduled news purchase.
+clock boundaries through history, World Brief, encouragement, poetry,
+a household tip and Block Monitor. It can show a stored card without contacting a model.
+Every sixth turn is a scheduled news purchase.
 
 **On-demand intelligence** means a person can request an extra edition.
 On a funded board, **OK** checks the offer. A second **OK** confirms
@@ -31,6 +31,7 @@ closure will appear.
 | Event | Clear Brazil Inference Credits | Effect on the schedule |
 | --- | ---: | --- |
 | Display a built-in or saved card | 0 | Advance one scheduled turn |
+| Fetch the latest Bitcoin block statistics | 0 | Advance one scheduled turn |
 | Buy scheduled news in Daily Mix | 1 | Use the news turn |
 | Buy the optional 64-card collection at 06:05 local time | 1 | Refresh the supply of cards independently |
 | Confirm Brief Now for the GDELT edition | 1 | Keep the next scheduled turn |
@@ -40,7 +41,7 @@ read before the 09:40 turn. If that turn is news, it can cost another
 credit even when the headlines are unchanged. The review shows the next
 slot so the reader can decide whether to wait.
 
-Daily Mix can spend up to 29 credits on scheduled news in 24 hours.
+Daily Mix can spend up to 24 credits on scheduled news in 24 hours.
 Allow one more for the morning collection and one for each confirmed
 extra edition. The default World Brief schedule remains a separate choice
 at 06:00, noon and 18:00. The owner can switch to a manual app to stop

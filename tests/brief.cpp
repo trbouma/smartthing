@@ -16,16 +16,22 @@ static tm local(int month,int day,int hour,int minute=0) {
 int main(int argc,char** argv) {
   for (uint32_t seed : {0u,0xffffffffu,0x382799u}) {
     bool seen[5][mix::count]={};
-    unsigned step=0,paid=0;
+    unsigned step=0,paid=0,blocks=0;
     for (unsigned i=0;i<mix::cycle;++i,step=mix::advance(step)) {
       auto k=mix::kind(step);
+      assert(unsigned(k)==i%6);
+      if (k==mix::Block) {
+        assert(daily::index(i,k)==-1);
+        ++blocks;
+        continue;
+      }
       if (k==mix::News) { ++paid; continue; }
       auto idx=mix::index(step,seed);
       assert(!seen[k][idx] && *mix::card(step,seed).first);
       seen[k][idx]=true;
       if (k==mix::Poetry) assert(*mix::card(step,seed).by);
     }
-    assert(step==0 && paid==16);
+    assert(step==0 && paid==16 && blocks==16);
   }
   setenv("TZ",brief::eastern,1);
   tzset();
@@ -258,8 +264,10 @@ int main(int argc,char** argv) {
   assert(!daily::due(local(12,22,18,5),0,true));
   for (unsigned offset=0;offset<5;offset++) {
     bool found[64]={};
-    for(unsigned cursor=0;cursor<160;cursor++) {
-      int i=daily::index(cursor,mix::kind(cursor+offset));
+    unsigned cursor=0,step=offset;
+    for(unsigned n=0;n<2*mix::cycle;n++,step=mix::advance(step)) {
+      if (mix::kind(step)==mix::Block) continue;
+      int i=daily::index(cursor++,mix::kind(step));
       if (i<0) continue;
       assert(i<64 && !found[i]);
       found[i]=true;

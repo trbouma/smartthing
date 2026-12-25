@@ -5,6 +5,23 @@
 #include <cstdio>
 
 namespace blockmonitor {
+// Empty quote means no current price. Never substitute another currency.
+inline bool usdQuote(const char *data,size_t length,char (&quote)[24]) {
+  quote[0]=0;
+  if (!length || length>8192) return false;
+  JsonDocument doc;
+  if (deserializeJson(doc,data,length,DeserializationOption::NestingLimit(2)) ||
+      !doc["USD"].is<unsigned>()) return false;
+  unsigned dollars=doc["USD"];
+  if (!dollars) return false;
+  if (dollars>=1000000)
+    snprintf(quote,sizeof quote,"$%u,%03u,%03u USD",dollars/1000000,dollars/1000%1000,dollars%1000);
+  else if (dollars>=1000)
+    snprintf(quote,sizeof quote,"$%u,%03u USD",dollars/1000,dollars%1000);
+  else snprintf(quote,sizeof quote,"$%u USD",dollars);
+  return true;
+}
+
 constexpr uint32_t interval=600000;
 struct Schedule {
   bool started=false;

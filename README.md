@@ -44,7 +44,7 @@ remaining credits across apps.
 
 **Automatic spending** starts when you select Chatterbox (one credit per turn), select World Brief or enable
 `--hourly` for standalone Trivia on a funded device. World Brief buys at
-06:00, noon and 18:00 Toronto time by default. [Daily Mix](#world-brief-on-crowpanel) buys news every 50 minutes and can buy a morning collection. Switch to Block Monitor to
+06:00, noon and 18:00 Toronto time by default. [Daily Mix](#world-brief-on-crowpanel) buys news every hour and can buy a morning collection. Switch to Block Monitor to
 stop scheduled purchases and keep your balance.
 
 CrowPanel support is experimental. The funded pilot has displayed a World Brief after payment recovery.
@@ -206,8 +206,14 @@ poetry run python tools/load.py --port /dev/cu.usbserial-10 --target crowpanel -
 
 **Daily Mix** advances at each ten-minute clock boundary. It opens with history,
 then cycles through live World Brief, motivation, poetry, household tips and
-history. Each free category has 16 cards in a device-randomized order.
-Only news costs a credit, every fifth turn (up to 29 credits per day).
+Block Monitor. The block page fetches the latest Bitcoin height, mining time,
+hash suffix, transaction count, size and weight from mempool.space for free.
+The header shows BTC/USD from mempool.space/api/v1/prices in whole dollars, refreshed
+on each block turn or USB `mix_block` preview. No credits are used.
+If the price lookup fails, it shows USD unavailable. A failed block fetch marks
+any previous block reading stale.
+Each local category has 16 cards in a device-randomized order.
+Only news costs a credit, every sixth turn (up to 24 credits per day).
 Brief Now buys a separate edition without moving the rotation. The device
 saves its position before each update, skips missed slots and continues
 local cards with a synchronized clock when credits run out.
@@ -232,7 +238,7 @@ Omit `--daily-collection` when switching to stop collection purchases.
 
 Each purchase adds 16 cards per local category. The CrowPanel alternates
 those cards with its built-in deck and keeps the last collection between
-restarts. News stays on its existing fifth turn. Budget up to **30 credits
+restarts. Budget up to **25 credits
 per 24 hours** including news, plus manual requests. The cache stores only
 public text in two slots. The encrypted journal selects the verified slot
 and saves the replacement token together. Pending collection purchases

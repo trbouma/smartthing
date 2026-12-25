@@ -6,6 +6,14 @@
 using namespace blockmonitor;
 
 int main(int argc,char **argv) {
+  char quote[24];
+  auto ticker=[&](const std::string &json){return usdQuote(json.data(),json.size(),quote);};
+  assert(ticker(R"({"time":1798233005,"USD":49448,"EUR":46282})"));
+  assert(std::string(quote)=="$49,448 USD");
+  assert(ticker(R"({"USD":1000001})"));
+  assert(std::string(quote)=="$1,000,001 USD");
+  for (auto bad:{"{}",R"({"USD":"99"})",R"({"USD":-1})",R"({"USD":0})",R"({"EUR":22})","null","{"})
+    assert(!ticker(bad) && !*quote);
   Schedule timer;
   uint32_t start=0xffff0000u;
   assert(timer.due(start));

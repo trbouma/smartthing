@@ -28,9 +28,9 @@ World Brief in place. All three purchases settled at one credit each.
 
 Prefer something different every ten minutes? Choose **Daily Mix** with
 `--mode brief --brief-10m`. A moment in history gives way to live news,
-a word of encouragement, a line of poetry and a household tip.
+a word of encouragement, a line of poetry, a household tip and the latest Bitcoin block statistics.
 The four local collections have 16 entries each and repeat after a full
-rotation. The news turn uses Clear402 once every 50 minutes at one credit
+rotation. The news turn uses Clear402 once every hour at one credit
 per edition. **Brief Now** still buys a separate update.
 
 ### A fresh morning collection
@@ -42,7 +42,7 @@ The catalogue is curated, so a favourite may return on a later day.
 
 If the board misses the morning update, it keeps the previous collection
 or uses the built-in cards. The live news schedule stays the same.
-A full 24 hours costs up to 30 credits with this option, before extra
+A full 24 hours costs up to 25 credits with this option, before extra
 Brief Now purchases. The option is off by default.
 
 ## A briefing at a glance

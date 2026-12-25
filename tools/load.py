@@ -284,7 +284,7 @@ def main():
     parser.add_argument("--float-budget", type=int, help="New total giveaway allowance, 1–1000 credits")
     parser.add_argument("--float-floor", type=int, help="Minimum active credits after a split (default 1)")
     parser.add_argument("--brief-10m", action="store_true",
-                        help="Daily Mix every 10 minutes, one credit per live news edition every fifth turn.")
+                        help="Daily Mix every 10 minutes, one credit per live news edition every sixth turn.")
     parser.add_argument("--daily-collection", action="store_true",
                         help="Buy a Daily Mix collection at 06:05 local time for one additional credit.")
     args = parser.parse_args()
@@ -366,7 +366,7 @@ def main():
                     exchange(port, {"cmd": "daily_probe"}, b"DAILY MIX 1")
                     print(f"Extra purchase at 06:05 ({zone}). One credit per daily collection.")
                     policy["dailyMix"] = True
-                print("Daily Mix every 10 minutes. Live news every fifth turn (up to 29 credits per day).")
+                print("Daily Mix every 10 minutes. Live news every sixth turn (up to 24 credits per day on current firmware). Older five-page firmware can spend up to 29.")
             else:
                 print(f"World Brief buys at 06:00, 12:00 and 18:00 ({zone}).")
             print("Each scheduled or confirmed manual briefing costs one credit.")
@@ -398,7 +398,7 @@ def main():
             if selected == "brief":
                 switch["timezone"] = zone
                 if args.brief_10m:
-                    switch.update(briefTen=True, question="Daily Mix with live news every fifth turn.")
+                    switch.update(briefTen=True, question="Daily Mix with live news.")
             if args.hourly:
                 switch["hourly"] = True
             switch.update(policy)
@@ -493,7 +493,7 @@ def main():
         if selected == "brief":
             packet["timezone"] = zone
             if args.brief_10m:
-                packet.update(briefTen=True, question="Daily Mix with live news every fifth turn.")
+                packet.update(briefTen=True, question="Daily Mix with live news.")
         if args.hourly:
             packet["hourly"] = True
         if args.standalone:
