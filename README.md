@@ -27,8 +27,8 @@ records a live OakGate top-up that took a CrowPanel from 62 to 63 credits.
 
 ## SmartThing app library
 
-Choose one app at a time. Each board’s firmware includes all the apps it
-supports. Once you’ve [installed current firmware](#build-and-install), you
+The [Waveshare POS](#waveshare-pos) is a separate receive-only build.
+The standard firmware includes the following apps for each board. Once you’ve [installed current firmware](#build-and-install), you
 can [switch apps over USB](#choose-a-mode) without reflashing. The loader
 calls each app a **mode**.
 
@@ -672,9 +672,79 @@ clang++ -std=c++17 -Iinclude -I.pio/libdeps/smartthing/ArduinoJson/src tests/ten
 
 See [Clear402 chat payments](https://trbouma.github.io/clear402/api-reference/chat-completions/).
 
+## Waveshare POS
+
+This dedicated 1.8-inch AMOLED firmware collects **one Clear Brazil Inference
+Credit per sale**. Its only application server is
+[Clear Brazil](https://brazil-mint.safebox.dev). It uses the local network
+for Wi-Fi and DNS. It advertises a read-only payment request over Bluetooth
+while the QR is active. It has no AI client, Nostr client, external time
+server or automatic purchases.
+
+### Install and provision
+
+On an idle Waveshare running SmartThing, finish any pending payments first.
+Check the display and port at both prompts. The POS uses its own encrypted
+storage namespace in the same SmartThing partition. The standard app's
+balance stays separate.
+
+```sh
+poetry run python tools/flash.py --target waveshare --pos
+poetry run python tools/pos.py --reuse-wifi
+# After restart
+poetry run python tools/pos.py --probe
+```
+
+Use `--setup` instead of `--reuse-wifi` to enter a new 2.4 GHz network.
+Use `--port` with the USB device path when multiple boards are attached.
+The Mac sets the initial clock for TLS. The POS uses the mint's HTTPS Date
+header to update it. After a long power-off or a certificate renewal, run
+setup again if the saved time is too old for TLS. Setup preserves saved
+payments. Run `poetry run python tools/pos.py` to check the stored count,
+Wi-Fi and pending status without exporting tokens.
+
+### Collect one credit
+
+1. Tap **Request 1 credit**. The device saves a random retry key and a
+   private claim credential before asking for a quote. It checks the QR's
+   recipient, relay, credit identity, amount and quote ID before display.
+2. In OakGate Wallet 0.10 on Android 12 or later, choose **Scan → Scan via
+   Bluetooth**. Compare the eight characters on the phone and POS. Cancel
+   if they differ. Tap **Codes match · Review** to recheck the request.
+   The camera can scan the same QR if Bluetooth is unavailable.
+3. Check the countdown and approve **1 Clear Brazil Inference Credit** once
+   in OakGate. Both methods use the same five-minute quote. The POS checks
+   status every five seconds after the preceding request completes.
+4. Wait for **Payment received** and check that the count increased by one.
+   Another tap starts the next sale. No funds move automatically.
+
+The Bluetooth service ending in `970` has one read-only characteristic
+ending in `971`. The 20-byte value contains the 16-byte public quote ID
+and four-byte big-endian expiry. The wallet reconstructs the one-credit
+request using the same fixed Clear Brazil profile. Compare the first eight
+hex characters of the QR text’s SHA-256 digest on both displays. This is
+a check against choosing the wrong nearby request. Nearby readers can see
+the public request. The claim credential and stored tokens stay private.
+
+The device uses `POST /v1/payment/quote`, authenticated
+`GET /v1/payment/quote/{quote}` and authenticated `POST /v1/payment/claim`.
+The mint handles the payment inbox. A restart resumes the same request.
+A mistimed or interrupted claim can retrieve the same token again. The
+device checks each proof against the existing receipts and saves the new
+token and removal of the pending request together. Never pay a second
+time after an interruption. Reconcile an unexpected expiry with the payer.
+
+**Pilot limits.** Each receipt is a bearer token. The POS stops at 32
+receipts or the storage safety limit. There is no export, cash-out or
+spending function yet. The encryption key lives on the device, so protect
+it from physical access. Erasing the partition can destroy the credits.
+To resume the original app when the POS is idle, run the standard
+`poetry run python tools/flash.py --target waveshare` upgrade. Reinstall
+with `--pos` to access the saved count again.
+
 ## Payment connections
 
-Both boards use [Clear402](https://compute.safebox.dev) for online payments.
+In the standard firmware, both boards use [Clear402](https://compute.safebox.dev) for online payments.
 The mint URL, unit and keyset in the firmware identify which credits the
 board accepts. They never select a network destination.
 

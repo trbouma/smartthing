@@ -1,5 +1,5 @@
 #pragma once
-#include "qr_contract.h"
+#include "payment_code.h"
 #include "funding.h"
 #include <qrcode.h>
 
@@ -28,18 +28,6 @@ inline bool create(JsonDocument &job,JsonDocument &reply) {
   job["expires"].set(reply["expires"]);
   return !job.overflowed() && pending(job.as<JsonVariantConst>());
 }
-inline bool validCode(const char *code,const char *ref) {
-  if (!code || strncmp(code,"creqA",5) || strlen(code)!=365 ||
-      strspn(code+5,"0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-_=")!=360) return false;
-  String b64(code+5);
-  b64.replace('-','+');
-  b64.replace('_','/');
-  uint8_t bytes[272];
-  size_t size=0;
-  return !mbedtls_base64_decode(bytes,sizeof(bytes),&size,
-    (const uint8_t*)b64.c_str(),b64.length()) && requestBytes(bytes,size,ref);
-}
-
 bool rendered=false;
 inline void paint(esp_qrcode_handle_t qr) {
   int n=esp_qrcode_get_size(qr),scale=272/(n+8);

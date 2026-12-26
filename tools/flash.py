@@ -45,9 +45,11 @@ BOARDS = {
 }
 
 
-def images(target, build, packages):
+def images(target, build, packages, *, pos=False):
     board = BOARDS[target]
-    folder = build / board.env
+    if pos and target != "waveshare":
+        raise SystemExit("The POS requires a Waveshare.")
+    folder = build / ("waveshare-pos" if pos else board.env)
     table = (folder / "partitions.bin").read_bytes()
     if hashlib.sha256(table).hexdigest() != board.table_sha256:
         raise SystemExit("Unexpected partition layout. Refusing to flash.")
@@ -60,6 +62,8 @@ def images(target, build, packages):
         if (len(image) < 24 or image[0] != 0xE9 or image[12:14] != b"\x09\x00"
                 or image[3] >> 4 != {8: 3, 16: 4}[board.mb]):
             raise SystemExit("Wrong ESP32-S3 image or flash capacity.")
+    if pos != (b"POS SAVED" in app):
+        raise SystemExit("Incorrect POS firmware selection.")
     if b"SMARTTHING/3" not in app or any(
         (marker in app) != (marker in TARGETS[target]) for marker in DISPLAYS
     ):
@@ -67,16 +71,17 @@ def images(target, build, packages):
     return {0: boot, TABLE: table, 0xE000: ota, APP: app}
 
 
-def build_images(target):
+def build_images(target, *, pos=False):
     board = BOARDS[target]
+    env = "waveshare-pos" if pos else board.env
     subprocess.run(
-        [sys.executable, "-m", "platformio", "run", "-e", board.env],
+        [sys.executable, "-m", "platformio", "run", "-e", env],
         cwd=ROOT, check=True,
     )
     config = ProjectConfig.get_instance(str(ROOT / "platformio.ini"))
     packages = Path(config.get("platformio", "packages_dir"))
     build = Path(config.get("platformio", "build_dir"))
-    result = images(target, build, packages)
+    result = images(target, build, packages, pos=pos)
     # Use the same esptool and dependencies installed by this PlatformIO platform.
     folder = packages / "tool-esptoolpy"
     sys.path[:0] = [str(folder), str(folder / "_contrib")]
@@ -84,7 +89,7 @@ def build_images(target):
 
     if esptool.__version__ != "4.9.0":
         raise SystemExit("Expected PlatformIO esptool 4.9.0. Check the pinned platform.")
-    print(f"Validated {board.env} images for {board.mb} MB. Journal at {board.session:#x}.")
+    print(f"Validated {env} images for {board.mb} MB. Journal at {board.session:#x}.")
     return result, esptool
 
 
@@ -163,7 +168,9 @@ def identify(device, target, first=False, boot=False, recovery=False):
         if first:
             raise SystemExit("SmartThing is already installed. Omit --first-install.")
         state = query(port, b"status", display)
-        if state not in (b"EMPTY", b"UNFUNDED", b"FUNDED"):
+        if state == b"POS" and target != "waveshare":
+            raise SystemExit("Unexpected POS display.")
+        if state not in (b"EMPTY", b"UNFUNDED", b"FUNDED", b"POS"):
             raise SystemExit("Device busy, blocked or in USB mode. Resolve the session first.")
         if recovery:
             # Older firmware cannot distinguish a retry from a receipt over USB.
@@ -236,7 +243,8 @@ def install(tool, port, target, files, first):
             esp = rom.run_stub()
             before = inspect_flash(esp, tool, board, files, first)
             print(f"Verified ESP32-S3, {board.mb} MB on {port.device}.")
-            confirm(f"Write {target} firmware now?")
+            label = "waveshare-pos" if b"POS SAVED" in files[APP] else target
+            confirm(f"Write {label} firmware now?")
             write_images(tool, esp, files, first)
             if esp.flash_md5sum(board.session, SESSION_SIZE) != before:
                 raise SystemExit("Recovery partition verification failed. Do not reload funds.")
@@ -263,6 +271,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--target", required=True, choices=BOARDS)
     parser.add_argument("--port", help="USB device path. Required with multiple boards.")
+    parser.add_argument("--pos", action="store_true",
+                        help="Build the dedicated receive-only Waveshare POS firmware.")
     action = parser.add_mutually_exclusive_group()
     action.add_argument("--build-only", action="store_true", help="Build without opening USB.")
     action.add_argument("--verify-only", action="store_true",
@@ -272,20 +282,23 @@ def main():
     action.add_argument("--recovery-upgrade", action="store_true",
                         help="Install recovery firmware on a suspended standalone batch. Preserve the journal.")
     args = parser.parse_args()
+    if args.pos and (args.target != "waveshare" or args.recovery_upgrade or args.verify_only):
+        parser.error("--pos requires a Waveshare build or installation, outside recovery.")
     if args.verify_only:
         verify_boot(select_port(args.port), args.target, None)
         return
-    files, tool = build_images(args.target)
+    files, tool = build_images(args.target, pos=args.pos)
     if args.build_only:
         return
     port = select_port(args.port)
-    print(f"Target {args.target} / {BOARDS[args.target].env} on {port.device}")
+    env = "waveshare-pos" if args.pos else BOARDS[args.target].env
+    print(f"Target {args.target} / {env} on {port.device}")
     if args.first_install:
         print("First install replaces factory firmware. Verify the board label and back up flash first.")
     if args.recovery_upgrade:
         print("Use only on the Recover screen after restarting. Do not resume the purchase.")
     previous = identify(port.device, args.target, args.first_install, recovery=args.recovery_upgrade)
-    confirm("Enter the bootloader? This restarts the board and clears RAM")
+    confirm(f"Install {env}? Entering the bootloader restarts the board and clears RAM")
     check_port(port)
     if previous and identify(port.device, args.target, recovery=args.recovery_upgrade) != previous:
         raise SystemExit("Board changed during confirmation.")

@@ -72,9 +72,26 @@ class Store {
     return serializeJson(session,plain)==measureJson(session);
   }
  public:
-  bool begin(JsonDocument &session) {
+  // Retrieve only network settings from the standard app. Never initialize
+  // or update the source namespace, and never return the password over USB.
+  bool savedNetwork(JsonDocument &network) {
+    if (nvs_open_from_partition("smart","why",NVS_READONLY,&handle)!=ESP_OK) return false;
+    size_t size=sizeof(secret);
+    JsonDocument filter;
+    filter["ssid"]=true;
+    filter["password"]=true;
+    String plain;
+    bool ok=nvs_get_blob(handle,"localkey",secret,&size)==ESP_OK && size==sizeof(secret) &&
+      read(plain) && !filter.overflowed() &&
+      !deserializeJson(network,plain,DeserializationOption::Filter(filter)) &&
+      network["ssid"].is<const char*>() && network["password"].is<const char*>();
+    nvs_close(handle);
+    handle=0;
+    return ok;
+  }
+  bool begin(JsonDocument &session,const char *storageName="why") {
     if (nvs_flash_init_partition("smart")!=ESP_OK ||
-        nvs_open_from_partition("smart","why",NVS_READWRITE,&handle)!=ESP_OK) return false;
+        nvs_open_from_partition("smart",storageName,NVS_READWRITE,&handle)!=ESP_OK) return false;
     size_t size=sizeof(secret);
     auto result=nvs_get_blob(handle,"localkey",secret,&size);
     size_t n=0;

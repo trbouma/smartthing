@@ -83,6 +83,13 @@ class FlashTests(unittest.TestCase):
         self.assertEqual(self.identify(b"DISPLAY V2", b"SMARTTHING/3", b"DISPLAY V2",
                                       b"FUNDED", b"REFILL ready"), b"DISPLAY V2")
 
+    def test_pos_target_and_pending_request(self):
+        with patch("sys.argv", ["flash.py", "--target", "crowpanel", "--pos"]), self.assertRaises(SystemExit):
+            flash.main()
+        self.assertEqual(self.identify(b"DISPLAY V1", b"POS", b"REFILL ready"), b"DISPLAY V1")
+        with self.assertRaisesRegex(SystemExit, "not idle"):
+            self.identify(b"DISPLAY V2", b"POS", b"REFILL unavailable")
+
     def test_slow_boot_and_duplicate_hello(self):
         for target, display in (("waveshare", b"DISPLAY V1"), ("crowpanel", b"DISPLAY CROWPANEL")):
             with (self.subTest(target=target), patch.object(flash.serial, "Serial") as serial,
