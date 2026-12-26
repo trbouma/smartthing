@@ -25,6 +25,11 @@ shows how a CrowPanel buys a World Brief on request and resumes its regular rota
 records a live OakGate top-up that took a CrowPanel from 62 to 63 credits.
 [Read the overview](website/milestone-005.md).
 
+[006 — Standalone Bluetooth Point of Sale](docs/006-standalone-bluetooth-point-of-sale.md)
+records a one-credit OakGate payment collected directly from Clear Brazil
+and saved on a Waveshare ESP32-S3.
+[Read the overview](website/milestone-006.md).
+
 ## SmartThing app library
 
 The [Waveshare POS](#waveshare-pos) is a separate receive-only build.

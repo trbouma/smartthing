@@ -53,6 +53,14 @@ At zero credits, purchases stop. Bring the phone back to add more. You can also 
 </div>
 </div>
 
+## A pocket-sized point of sale
+
+A Waveshare can also collect a payment. We used OakGate to read a request
+over Bluetooth and watched the terminal’s balance go from **0 to 1 credit**.
+This receive-only pilot uses separate firmware.
+
+[Explore 006 — Standalone Bluetooth Point of Sale](milestone-006.md)
+
 ## Six apps, one device at a time
 
 **Block Monitor** shows the latest Bitcoin block every ten minutes for free. [See how the apps are built and installed](milestone-002.md), and how to switch between them without flashing again.
