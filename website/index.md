@@ -57,7 +57,7 @@ At zero credits, purchases stop. Bring the phone back to add more. You can also 
 
 A Waveshare can also collect a payment. We used OakGate to read a request
 over Bluetooth and watched the terminal’s balance go from **0 to 1 credit**.
-This receive-only pilot uses separate firmware.
+This pilot uses separate point-of-sale firmware.
 
 [Explore 006 — Standalone Bluetooth Point of Sale](milestone-006.md)
 

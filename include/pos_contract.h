@@ -1,5 +1,6 @@
 #pragma once
 #include "qr_contract.h"
+#include <set>
 
 namespace pos {
 // The UUID pins the one-credit profile. No token, private key or claim
@@ -25,7 +26,45 @@ struct PublicRequest {
 constexpr size_t capacity=32;
 constexpr char quotePath[]="/v1/payment/quote";
 constexpr char claimPath[]="/v1/payment/claim";
-inline bool busy(const JsonDocument &d) { return !d["request"].isUnbound(); }
+inline bool receiving(const JsonDocument &d) { return !d["request"].isUnbound(); }
+inline bool reserved(const JsonDocument &d) { return !d["sweep"].isUnbound(); }
+inline bool busy(const JsonDocument &d) { return receiving(d) || reserved(d); }
+
+// GATT read payload. The wallet rejects out-of-order or truncated chunks.
+constexpr size_t chunk=480;
+inline size_t frame(const uint8_t *data,size_t total,size_t offset,uint8_t (&out)[chunk+4]) {
+  if (!data || offset>=total || total>95+(topup::noteLimit+1)*capacity) return 0;
+  size_t n=total-offset<chunk?total-offset:chunk;
+  out[0]=total>>8; out[1]=total; out[2]=offset>>8; out[3]=offset;
+  memcpy(out+4,data+offset,n);
+  return n;
+}
+
+enum class State { Unknown, Unspent, Spent };
+// Only a complete, uniform answer about this exact set can advance a sweep.
+inline State classify(const std::set<std::string> &ids,JsonVariantConst rows) {
+  if (ids.empty() || ids.size()>capacity || !rows.is<JsonArrayConst>() ||
+      rows.size()!=ids.size()) return State::Unknown;
+  auto left=ids;
+  bool spent=rows[0]["state"]=="SPENT";
+  for (JsonVariantConst row:rows.as<JsonArrayConst>()) {
+    const char *id=row["Y"];
+    if (!id || row["Y"].as<JsonString>().size()!=66 || !left.erase(id) ||
+        row["state"]!=(spent?"SPENT":"UNSPENT")) return State::Unknown;
+  }
+  return spent?State::Spent:State::Unspent;
+}
+inline bool bind(JsonDocument &d,const char *hash) {
+  if (receiving(d) || !d["tokens"].size() || !contract::hexKey(hash)) return false;
+  if (reserved(d)) return d["sweep"]==hash;
+  return d["sweep"].set(std::string(hash));
+}
+inline bool finish(JsonDocument &d,State state) {
+  if (state!=State::Spent || !reserved(d) || receiving(d) || !d["tokens"].size()) return false;
+  d["tokens"].as<JsonArray>().clear();
+  d.remove("sweep");
+  return true;
+}
 inline bool creating(JsonVariantConst j) {
   return contract::hexKey(j["key"]) && contract::hexKey(j["secret"]) &&
          j["key"]!=j["secret"] && j["quote"].isUnbound() && j["expires"].isUnbound();
@@ -44,7 +83,8 @@ template<class Validate>
 bool valid(const JsonDocument &d,Validate validate) {
   if (d.overflowed() || d["version"]!=1 || !d["tokens"].is<JsonArrayConst>() ||
       d["tokens"].size()>capacity) return false;
-  if (busy(d) && (!room(d) || (!creating(d["request"]) && !waiting(d["request"])))) return false;
+  if (reserved(d) && (receiving(d) || !d["tokens"].size() || !contract::hexKey(d["sweep"]))) return false;
+  if (receiving(d) && (!room(d) || (!creating(d["request"]) && !waiting(d["request"])))) return false;
   std::set<std::string> held;
   for (JsonVariantConst item:d["tokens"].as<JsonArrayConst>()) {
     const char *token=item;
@@ -56,7 +96,7 @@ template<class Validate>
 bool collect(const JsonDocument &current,JsonVariantConst claim,JsonDocument &next,Validate validate) {
   const char *token=claim["token"];
   auto job=current["request"];
-  if (!waiting(job) || !room(current) || claim["status"]!="CLAIMED" ||
+  if (reserved(current) || !waiting(job) || !room(current) || claim["status"]!="CLAIMED" ||
       topup::state(claim,job)!=topup::State::Paid || !token ||
       strlen(token)>topup::noteLimit || !next.set(current)) return false;
   if (!next["tokens"].add(std::string(token))) return false;

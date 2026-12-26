@@ -32,6 +32,8 @@ class Reader : public BLECharacteristicCallbacks {
   }
 } reader;
 
+inline bool registerSweep();
+bool sweepSupported=false;
 inline bool init() {
   if (server) return advert!=nullptr;
   BLEDevice::init("SmartThing POS");
@@ -44,13 +46,16 @@ inline bool init() {
   if (!value) return false;
   value->setCallbacks(&reader);
   svc->start();
+  sweepSupported=registerSweep();
+  advert=BLEDevice::getAdvertising();
+  return advert!=nullptr;
+}
+inline void advertise(const char *uuid) {
   BLEAdvertisementData data;
   data.setFlags(0x06);
-  data.setCompleteServices(BLEUUID(service));
-  advert=BLEDevice::getAdvertising();
-  if (!advert) return false;
+  data.setCompleteServices(BLEUUID(uuid));
   advert->setAdvertisementData(data);
-  return true;
+  advert->start();
 }
 
 inline void stop() {
@@ -77,6 +82,6 @@ inline void offer(JsonVariantConst job,const char *code) {
   portEXIT_CRITICAL(&guard);
   restart=false;
   active=true;
-  advert->start();
+  advertise(service);
 }
 }

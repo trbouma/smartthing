@@ -61,9 +61,11 @@ Clear Brazil, the service that issues the credits. No computer has to stay
 connected, and the terminal needs no wallet app of its own.
 
 !!! note "Before trying the pilot"
-    This is a separate, receive-only version of SmartThing. It can store up
-    to 32 one-credit payments. There’s no way to withdraw or spend them
-    from the terminal yet. Use a test credit and keep the board safe.
+    The original pilot collected up to 32 one-credit payments. The newer
+    [Sweep Credits build](https://github.com/trbouma/smartthing#sweep-credits-to-oakgate)
+    adds a way to move them together to OakGate Wallet 0.11. The live test
+    above covered collection only. Keep the terminal in your possession.
+    Anyone holding it can start a sweep.
 
 [Set up a Waveshare POS](https://github.com/trbouma/smartthing#waveshare-pos) ·
 [Compare a CrowPanel top-up](milestone-005.md) ·

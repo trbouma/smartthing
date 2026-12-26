@@ -32,7 +32,7 @@ and saved on a Waveshare ESP32-S3.
 
 ## SmartThing app library
 
-The [Waveshare POS](#waveshare-pos) is a separate receive-only build.
+The [Waveshare POS](#waveshare-pos) is a separate build that collects and sweeps credits.
 The standard firmware includes the following apps for each board. Once you’ve [installed current firmware](#build-and-install), you
 can [switch apps over USB](#choose-a-mode) without reflashing. The loader
 calls each app a **mode**.
@@ -739,9 +739,36 @@ device checks each proof against the existing receipts and saves the new
 token and removal of the pending request together. Never pay a second
 time after an interruption. Reconcile an unexpected expiry with the payer.
 
+### Sweep Credits to OakGate
+
+Use the updated POS firmware, Android Wallet 0.11 and a matching OakGate
+server. Keep both devices online. Anyone holding the POS can initiate a
+sweep. There is no operator PIN or permanent wallet pairing.
+
+1. With no sale pending and at least one credit saved, tap **Sweep Credits**.
+   The POS checks all receipts at Clear Brazil before advertising.
+2. In OakGate choose **Receive → Receive via Bluetooth → Connect to SmartThing**.
+   Check the amount and compare the 16 characters on both screens.
+3. If they match, tap **Codes match - Send all** on the POS, then **Codes
+   match · Receive** on the phone. Return to OakGate to check the deposit.
+   Cancel before Send if the codes differ.
+4. The phone receives the encrypted batch. OakGate validates every one-credit
+   token and submits the proofs together for one recoverable wallet swap.
+   **Proofs spent** means Clear Brazil confirmed that every input was spent.
+   Only OakGate can confirm which wallet received the credits.
+
+The POS uses only Clear Brazil over HTTPS. It posts public proof IDs to
+`/v1/checkstate`. It never clears a receipt based on a Bluetooth read.
+After Send the POS holds the whole batch for the original collection ticket,
+even after a restart. New sales pause. Allow up to two minutes for automatic
+checks. If interrupted, first reopen Receive via Bluetooth in the same wallet
+to finish a cached delivery. Use **Check mint** to check again or **Resume
+Sweep** for the same ticket if the phone needs another transfer. Missing,
+mixed and pending results keep the receipts. If the original ticket is lost
+or the balance disagrees, preserve both devices and investigate before retrying.
+
 **Pilot limits.** Each receipt is a bearer token. The POS stops at 32
-receipts or the storage safety limit. There is no export, cash-out or
-spending function yet. The encryption key lives on the device, so protect
+receipts or the storage safety limit. The encryption key lives on the device, so protect
 it from physical access. Erasing the partition can destroy the credits.
 To resume the original app when the POS is idle, run the standard
 `poetry run python tools/flash.py --target waveshare` upgrade. Reinstall

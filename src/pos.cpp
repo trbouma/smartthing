@@ -1,4 +1,4 @@
-// Standalone, receive-only firmware. No inference client, relay or background spending.
+// Standalone POS firmware. No inference client, relay or background spending.
 #include <Arduino.h>
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
@@ -9,7 +9,7 @@
 #include "device_store.h"
 #include "payment_code.h"
 #include "pos_contract.h"
-#include "pos_ble.h"
+#include "pos_sweep.h"
 #include "trust.h"
 
 namespace {
@@ -18,6 +18,10 @@ JsonDocument ledger;
 bool ready=false,visible=false,rendered=false;
 uint32_t nextPoll=0;
 String last;
+enum class Mode { Idle, Listening, Compare, Sending, Verify };
+Mode mode=Mode::Idle;
+uint32_t since=0;
+bool working() { return mode!=Mode::Idle || pos::busy(ledger); }
 constexpr uint16_t green=0x8759,grey=0x9d57;
 
 bool note(const char *t,std::set<std::string> &seen) {
@@ -26,9 +30,13 @@ bool note(const char *t,std::set<std::string> &seen) {
 void center(int y,int size,uint16_t color,const String &value) {
   panel::text((368-int(value.length())*6*size)/2,y,size,color,value);
 }
+void action(int y,const String &label) {
+  panel::screen->fillRoundRect(16,y,336,56,16,green);
+  center(y+20,2,0x0883,label);
+}
 void page(const String &title,const String &detail,bool button=false) {
   posble::stop();
-  if (last==title && !visible) return;
+  if (last==title && !visible && !button) return;
   last=title;
   visible=false;
   panel::wake();
@@ -39,19 +47,21 @@ void page(const String &title,const String &detail,bool button=false) {
   center(97,3,0xffff,title);
   center(155,2,grey,detail);
   if (ready) {
-    center(225,6,0xffff,String(ledger["tokens"].size()));
-    center(292,2,grey,"Inference Credits saved");
+    center(198,5,0xffff,String(ledger["tokens"].size()));
+    center(251,2,grey,pos::reserved(ledger)?"Credits reserved":"Inference Credits saved");
   }
-  if (button && pos::room(ledger)) {
-    s->fillRoundRect(16,368,336,60,18,green);
-    center(391,2,0x0883,"Request 1 credit");
+  if (button && ready) {
+    if (ledger["tokens"].size()) action(298,pos::reserved(ledger)?"Resume Sweep":"Sweep Credits");
+    if (pos::reserved(ledger)) action(369,"Check mint");
+    else if (pos::room(ledger)) action(369,"Request 1 credit");
   }
   s->flush();
 }
 void home() {
-  if (!ledger["ssid"].is<const char*>()) page("Setup required","Run tools/pos.py over USB");
-  else if (!pos::room(ledger)) page("Storage full","New payments paused");
-  else page("Ready to receive","Tap below for a QR code",true);
+  if (pos::reserved(ledger)) page("Sweep pending","Use the same wallet",true);
+  else if (!ledger["ssid"].is<const char*>()) page("Setup required","Run tools/pos.py over USB");
+  else if (!pos::room(ledger)) page("Storage full","New payments paused",true);
+  else page("Ready to receive","Bluetooth or QR",true);
 }
 void countdown(bool redraw=false) {
   static int previous=-1;
@@ -213,6 +223,107 @@ void step() {
   next["epoch"]=int64_t(time(nullptr));
   if (save(next)) page("Payment received",pos::room(ledger)?"1 credit saved":"1 saved. Storage full.",true);
 }
+// Query only public proof IDs. Never send bearer notes to a status endpoint.
+pos::State proofState() {
+  std::set<std::string> secrets,ids;
+  if (recovery::proofId("smartthing-test")!="0241ca3c79a4c9275fe9f32e3eafbe82f3d17f898ff3dcab1979741d5124594506")
+    return pos::State::Unknown;
+  for (JsonVariantConst item:ledger["tokens"].as<JsonArrayConst>())
+    if (!note(item,secrets)) return pos::State::Unknown;
+  JsonDocument body,result;
+  for (const auto &secret:secrets) {
+    auto id=recovery::proofId(secret);
+    if (id.size()!=66 || !ids.insert(id).second || !body["Ys"].add(id)) return pos::State::Unknown;
+    delay(1);
+  }
+  if (ids.size()!=ledger["tokens"].size() || ids.empty() ||
+      !call("/v1/checkstate",result,&body)) return pos::State::Unknown;
+  return pos::classify(ids,result["states"]);
+}
+void checkSweep(bool offer) {
+  if (pos::receiving(ledger) || !ledger["tokens"].size()) return;
+  if (mode!=Mode::Verify) page("Checking mint","Keep the POS powered");
+  auto state=proofState();
+  if (state==pos::State::Spent && pos::reserved(ledger)) {
+    JsonDocument next;
+    mode=Mode::Idle;
+    if (!next.set(ledger) || !pos::finish(next,state)) return block();
+    if (save(next)) page("Proofs spent","Check OakGate balance",true);
+    return;
+  }
+  if (mode==Mode::Verify && millis()-since<120000) {
+    nextPoll=millis()+5000;
+    return;
+  }
+  mode=Mode::Idle;
+  if (state!=pos::State::Unspent) return page("Check credits","No receipts removed",true);
+  if (!offer) return home();
+  if (!sweep::begin(ledger["tokens"].size())) return page("BLE unavailable","Try again",true);
+  mode=Mode::Listening;
+  since=millis();
+  page("Sweep Credits","OakGate > Receive > Bluetooth");
+  action(369,"Cancel");
+  panel::screen->flush();
+}
+void stopSweep() {
+  sweep::stop();
+  if (mode==Mode::Sending) {
+    mode=Mode::Verify;
+    since=millis();
+    nextPoll=since+3000;
+    page("Checking mint","Finish in OakGate");
+  } else {
+    mode=Mode::Idle;
+    home();
+  }
+}
+void interact() {
+  bool touched=false;
+  int x=0,y=panel::press(touched,x);
+  if (panel::idle(y)) y=-1;
+  const bool upper=y>=298 && y<354, lower=y>=369 && y<425;
+  if (mode==Mode::Verify) {
+    if (int32_t(millis()-nextPoll)>=0) checkSweep(false);
+    return;
+  }
+  if (mode==Mode::Idle) {
+    if (!ledger["ssid"].is<const char*>()) return;
+    if (upper && ledger["tokens"].size()) checkSweep(true);
+    else if (lower && pos::reserved(ledger)) checkSweep(false);
+    else if (lower && pos::room(ledger)) start();
+    return;
+  }
+  // Give Android time for the final GATT long read even if it keeps the link open.
+  uint32_t readAt=sweep::lastRead;
+  if ((readAt && millis()-readAt>=5000) || sweep::invalid || posble::restart || millis()-since>=120000 ||
+      (lower && mode!=Mode::Sending)) return stopSweep();
+  if (mode==Mode::Listening && sweep::ticket) {
+    auto code=sweep::hash(sweep::binding());
+    if (code.empty() || (pos::reserved(ledger) && sweep::recipient()!=ledger["sweep"].as<const char*>())) {
+      sweep::stop();
+      mode=Mode::Idle;
+      return page("Wrong wallet","Retry original collection",true);
+    }
+    mode=Mode::Compare;
+    String match(code.substr(0,16).c_str());
+    match.toUpperCase();
+    page("Compare codes",match);
+    action(298,"Codes match - Send all");
+    action(369,"Cancel");
+    panel::screen->flush();
+    return;
+  }
+  if (mode==Mode::Compare && upper) {
+    JsonDocument next;
+    if (!sweep::seal(ledger) || !next.set(ledger) ||
+        !pos::bind(next,sweep::recipient().c_str())) return stopSweep();
+    // Hold this exact set for this wallet across disconnects and power loss.
+    if (!save(next)) { sweep::stop(); return; }
+    mode=Mode::Sending;
+    page("Sending","Tap Receive on phone");
+    sweep::publish();
+  }
+}
 void command(JsonVariantConst cmd) {
   if (cmd["cmd"]=="hello") {
     Serial.println("SMARTTHING/3");
@@ -220,8 +331,8 @@ void command(JsonVariantConst cmd) {
   } else if (cmd["cmd"]=="status") {
     Serial.println(ready?"POS":"BLOCKED");
   } else if (cmd["cmd"]=="refill_status") {
-    Serial.println(ready && !pos::busy(ledger)?"REFILL ready":"REFILL unavailable");
-  } else if (cmd["cmd"]=="pos_probe" && ready && !pos::busy(ledger)) {
+    Serial.println(ready && !working()?"REFILL ready":"REFILL unavailable");
+  } else if (cmd["cmd"]=="pos_probe" && ready && !working()) {
     JsonDocument info;
     bool ok=call("/v1/info",info);
     auto cap=info["clear_payment_requests"].as<JsonVariantConst>();
@@ -230,7 +341,7 @@ void command(JsonVariantConst cmd) {
     Serial.println(ok?"POS MINT READY":"POS MINT UNAVAILABLE");
   } else if (cmd["cmd"]=="pos_status" && ready) {
     Serial.printf("POS %u BUSY %d WIFI %d\n",unsigned(ledger["tokens"].size()),
-                  pos::busy(ledger),WiFi.status()==WL_CONNECTED);
+                  working(),WiFi.status()==WL_CONNECTED);
   } else if (cmd["cmd"]=="pos_network" && ready && cmd["epoch"].is<int64_t>() &&
              cmd["epoch"].as<int64_t>()>1767225600) {
     device::Store source;
@@ -283,24 +394,21 @@ void setup() {
   if (ledger["phase"]!="pos" || !pos::valid(ledger,note)) return block();
   ready=true;
   if (ledger["ssid"].is<const char*>()) online();
-  if (pos::busy(ledger)) page("Checking payment","Do not pay again");
+  if (pos::reserved(ledger)) { mode=Mode::Verify; since=millis(); nextPoll=since+5000; page("Checking mint","Finish in OakGate"); }
+  else if (pos::receiving(ledger)) page("Checking payment","Do not pay again");
   else home();
 }
 void loop() {
   usb();
   if (ready) {
-    if (pos::busy(ledger)) {
+    if (pos::receiving(ledger)) {
       if (visible) countdown();
       posble::tick();
       if (int32_t(millis()-nextPoll)>=0) {
         step();
         nextPoll=millis()+5000;
       }
-    } else {
-      auto input=panel::input();
-      if (!input.wakeOnly && input.action==panel::Action::Primary &&
-          ledger["ssid"].is<const char*>() && pos::room(ledger)) start();
-    }
+    } else interact();
   }
   delay(20);
 }
