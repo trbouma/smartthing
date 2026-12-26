@@ -8,7 +8,7 @@
 **Let it buy intelligence.**
 
 SmartThing is part of the [Mainstay family](https://mainstay.safebox.dev/product-family/).
-You can top it up from OakGate over Bluetooth. It pays [Clear402](https://trbouma.github.io/clear402/)
+You can top it up from OakGate over Bluetooth or scan a one-credit QR code on CrowPanel. It pays [Clear402](https://trbouma.github.io/clear402/)
 for each answer over Wi-Fi and keeps the change for the next request.
 
 [Visit the SmartThing site](https://smartthing.safebox.dev/) · [001 — Funded Things](docs/001-funded-things.md) · [002 — SmartThing Application Architecture](docs/002-smartthing-application-architecture.md)
@@ -20,6 +20,10 @@ proposes letting a display set aside part of its allowance for nearby visitors.
 [004 — Ambient and On-Demand Intelligence](docs/004-ambient-and-on-demand-intelligence.md)
 shows how a CrowPanel buys a World Brief on request and resumes its regular rotation.
 [Read the overview](website/milestone-004.md).
+
+[005 — QR Top-Ups and the Clear402 Funding Gateway](docs/005-qr-top-ups-and-the-clear402-funding-gateway.md)
+records a live OakGate top-up that took a CrowPanel from 62 to 63 credits.
+[Read the overview](website/milestone-005.md).
 
 ## SmartThing app library
 

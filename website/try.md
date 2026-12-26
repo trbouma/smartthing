@@ -81,7 +81,11 @@ the next request. Paging costs nothing and leaves the countdown running.
 - **Waveshare** — Tap **Prev** or **Next** to change pages. Tap **Pause** or **Resume** to control the conversation.
 - **CrowPanel** — Turn the wheel to change pages. Press **OK** to pause or resume. Press **MENU** to see your balance, then **OK** to receive credits over Bluetooth.
 
-In OakGate, issue 1–100 Clear Brazil Inference Credits and choose **Send via Bluetooth**.
+For a [one-credit CrowPanel QR top-up](milestone-005.md), press **MENU**
+and move the wheel toward **NEXT**. Open **Scan** in OakGate and approve
+the request once.
+
+For Bluetooth, issue 1–100 Clear Brazil Inference Credits in OakGate and choose **Send via Bluetooth**.
 Compare the pairing code, then check the amount and receipt on both devices
 before accepting on the board. Chatterbox uses Wi-Fi to pay Clear402 from the saved balance.
 

@@ -34,7 +34,7 @@ hide:
 
 ### 01 &nbsp; Fund it
 
-Send prepaid Inference Credits from the OakGate Android wallet over Bluetooth. Once set up, the device can work without the phone or a computer.
+Send credits from OakGate over Bluetooth or [scan a CrowPanel QR code](milestone-005.md) to add one credit. Once set up, the device can work without the phone or a computer.
 
 </div>
 <div markdown>
@@ -73,6 +73,13 @@ Daily Mix changes the screen every ten minutes. Press **Brief Now** to
 buy a GDELT headline briefing between turns. The next card still arrives on schedule.
 
 [Explore 004 — Ambient and On-Demand Intelligence](milestone-004.md)
+
+## Pay for the next briefing
+
+We scanned the CrowPanel with OakGate and added one credit. After a restart,
+the balance had gone from **62 to 63** and Daily Mix was still running.
+
+[Explore 005 — QR Top-Ups and the Clear402 Funding Gateway](milestone-005.md)
 
 ## Could a display give a credit back?
 
