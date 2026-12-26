@@ -66,7 +66,7 @@ class Store {
   bool encode(const JsonDocument &session,String &plain) {
     if (session.overflowed()) return false;
 #ifdef SMARTTHING_CROWPANEL
-    if (!session["float"].isUnbound() || !session["dailyPending"].isUnbound() || !session["gdeltPending"].isUnbound())
+    if (!session["qrFunding"].isUnbound() || !session["float"].isUnbound() || !session["dailyPending"].isUnbound() || !session["gdeltPending"].isUnbound())
       return protectedSession(session,plain);
 #endif
     return serializeJson(session,plain)==measureJson(session);
@@ -92,7 +92,7 @@ class Store {
     }
     String plain;
     if (exists!=ESP_OK || !read(plain) || deserializeJson(session,plain) ||
-        !session["float"].isUnbound() || !session["dailyPending"].isUnbound() || !session["gdeltPending"].isUnbound()) return false;
+        !session["qrFunding"].isUnbound() || !session["float"].isUnbound() || !session["dailyPending"].isUnbound() || !session["gdeltPending"].isUnbound()) return false;
 #ifdef SMARTTHING_CROWPANEL
     if (!unwrapSession(session)) return false;
 #endif

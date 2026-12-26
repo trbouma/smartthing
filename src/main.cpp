@@ -9,6 +9,7 @@
 #include "nearby.h"
 #ifdef SMARTTHING_CROWPANEL
 #include "float_transfer.h"
+#include "qr_funding.h"
 #endif
 #include "reserves.h"
 #include <esp_sntp.h>
@@ -131,7 +132,7 @@ bool uniqueRefill(const char *candidate,int amount) {
 }
 bool canRefill() {
 #ifdef SMARTTHING_CROWPANEL
-  if (giveaway::pending(session)) return false;
+  if (giveaway::pending(session) || !session["qrFunding"].isUnbound()) return false;
 #endif
   return refill::available(standalone,stage==Stage::Ready || stage==Stage::Done);
 }
@@ -332,6 +333,14 @@ bool restore() {
   change="";
   page=0;
   makeBody();
+#ifdef SMARTTHING_CROWPANEL
+  if (!session["qrFunding"].isUnbound()) {
+    if (!topup::pending(session["qrFunding"])) return false;
+    stage=session["phase"]=="answer"?Stage::Done:Stage::Ready;
+    draw("OakGate top-up","Recovering saved QR request. Do not pay again.");
+    return true;
+  }
+#endif
   if (session["phase"]=="poll" && balance==1 && contract::hexKey(ticket.c_str()) && answer.length()) {
     stage=Stage::Poll;
     draw("Pending","Check the existing payment receipt.","Check receipt");
@@ -478,6 +487,10 @@ void load(char *data) {
   if (deserializeJson(d,data)) return;
   if (!d["float"].isUnbound() && !supportsBrief) { Serial.println("REJECT"); return; }
 #ifdef SMARTTHING_CROWPANEL
+  if (!session["qrFunding"].isUnbound() && d["cmd"]!="hello" && d["cmd"]!="balances" &&
+      d["cmd"]!="status" && d["cmd"]!="refill_status" && d["cmd"]!="mode") {
+    Serial.println("REJECT"); return;
+  }
   if (d["cmd"]=="float_probe") { Serial.println("FLOAT 1"); return; }
   if (!d["float"].isUnbound() && (d["mode"]!="chatterbox" || !giveaway::configured(d["float"]) ||
       d["float"]["left"]==0)) { Serial.println("REJECT"); return; }
@@ -1106,11 +1119,15 @@ void closeNearby(const String &reason) {
   ESP.restart();
 }
 
+#ifdef SMARTTHING_CROWPANEL
+bool qrRoom();
+#endif
 void showFunds() {
   showingFunds=true;
   fundsTime=millis();
   panel::refillLink=false;
 #ifdef SMARTTHING_CROWPANEL
+  panel::qrLink=qrRoom();
   panel::floatStatus="";
   if (session["float"].is<JsonObject>()) {
     panel::floatStatus=giveaway::held(session)?"Held 1":giveaway::available(session)?"Float 1":"Float 0";
@@ -1128,6 +1145,86 @@ void hideFunds() {
   else if (world) showBrief();
   else draw(modeTitle(),question.substring(0,160),"Check offer",funds());
 }
+
+#ifdef SMARTTHING_CROWPANEL
+bool qrVisible=false;
+uint32_t lastPoll=0;
+String qrMessage;
+
+bool qrRoom() {
+  return canRefill() && (!balance || reserves::fits(session,topup::noteLimit)) &&
+         measureJson(session)+topup::noteLimit+512<24576 && !giveaway::held(session);
+}
+
+void qrNotice(const String &message) {
+  if (!qrVisible && message==qrMessage) return;
+  qrVisible=false;
+  qrMessage=message;
+  draw("OakGate top-up",message);
+}
+
+void startQR() {
+  showingFunds=false;
+  panel::refillLink=false;
+  draw("OakGate top-up","Getting a request for 1 Inference Credit...");
+  JsonDocument job,reply;
+  if (!topup::create(job,reply) ||
+      !topup::validCode(reply["request"],job["quote"])) {
+    draw("QR unavailable","No code displayed. Check Wi-Fi or use Bluetooth.");
+    delay(2000);
+    return showFunds();
+  }
+  // No payer can see the code until the entire private claim is durable.
+  if (!session["qrFunding"].set(job) || !store.save(session)) return rejectStorage();
+  lastPoll=millis();
+  qrVisible=topup::showCode(reply["request"],job["expires"].as<time_t>());
+  if (!qrVisible) qrNotice("Waiting for this request to expire. Do not pay.");
+}
+
+void checkQR() {
+  const auto saved=session["qrFunding"].as<JsonVariantConst>();
+  if (!topup::pending(saved)) return rejectStorage();
+  if (qrVisible && (panel::input().action==Action::Back || time(nullptr)>=saved["expires"].as<int64_t>()))
+    qrNotice("Checking this request until settlement or expiry. Do not pay again.");
+  if (millis()-lastPoll<5000) return;
+  lastPoll=millis();
+  JsonDocument result;
+  if (!funding::call(String(topup::quotePath)+"/"+saved["quote"].as<const char*>(),
+                   result,nullptr,nullptr,saved["secret"])) {
+    lastPoll=millis();
+    return qrNotice("Connection interrupted. Retrying the saved request. Do not pay again.");
+  }
+  const auto progress=topup::state(result.as<JsonVariantConst>(),saved);
+  if (progress==topup::State::Waiting) {
+    if (!qrVisible) qrNotice("Checking this request until settlement or expiry. Do not pay again.");
+    return;
+  }
+  if (progress==topup::State::Expired) {
+    session.remove("qrFunding");
+    if (!store.save(session)) return rejectStorage();
+    qrNotice("Request expired. No credit added.");
+    delay(2200);
+    return hideFunds();
+  }
+  if (progress==topup::State::Invalid)
+    return qrNotice("Unexpected response. Keeping the saved request. Do not pay again.");
+  qrNotice("Payment in transit. Saving 1 Inference Credit. Do not pay again.");
+  if (progress==topup::State::Detected) return;
+  JsonDocument claim;
+  claim["quote"].set(saved["quote"]);
+  result.clear();
+  if (!funding::call(topup::claimPath,result,&claim,saved["retry"],saved["secret"]) ||
+      !topup::claimed(result.as<JsonVariantConst>(),saved) ||
+      !uniqueRefill(result["token"],1))
+    return qrNotice("Claim not confirmed. Retrying the same request. Do not pay again.");
+  // Save the credit and remove the pending claim in the SAME authenticated write.
+  if (!topup::apply(session,result.as<JsonVariantConst>(),device::randomId().c_str()) ||
+      !store.save(session)) return rejectStorage();
+  qrNotice("Received 1 credit. New balance: "+String(session["amount"].as<int>()+reserve())+". Restarting...");
+  delay(2400);
+  ESP.restart();
+}
+#endif
 
 void beginNearby() {
   showingFunds=false;
@@ -1207,6 +1304,14 @@ void loop() {
     return;
   }
 #endif
+#ifdef SMARTTHING_CROWPANEL
+  if (!session["qrFunding"].isUnbound()) {
+    usb();
+    if (displayReady && storageReady) checkQR();
+    delay(20);
+    return;
+  }
+#endif
   if (nearby::active) { receiveNearby(); delay(20); return; }
   usb();
   if (!displayReady) { delay(50); return; }
@@ -1219,6 +1324,9 @@ void loop() {
   if (showingFunds) {
     if (input.wakeOnly) { delay(20); return; }
     if (millis()-fundsTime>45000 || input.action==Action::Header || input.action==Action::Back) return hideFunds();
+#ifdef SMARTTHING_CROWPANEL
+    if (input.action==Action::Next && millis()-fundsTime>=700 && qrRoom()) return startQR();
+#endif
     if (input.action==Action::Primary && millis()-fundsTime>=700) {
       if (room() && canRefill()) return beginNearby();
       return hideFunds();

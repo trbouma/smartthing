@@ -36,7 +36,7 @@ The service returns **122 credits** in change.
 
 ### 02 &nbsp; Make change
 
-Clear Brazil splits that change at no charge. The display now
+The panel asks Clear402 to split the change. Clear Brazil makes the split at no charge. The display now
 holds **121 operating credits** and **one giveaway credit**.
 
 </div>

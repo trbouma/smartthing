@@ -27,6 +27,34 @@ int main() {
   for (auto states:{"uuuu","ssss","uupu","suus","uus","uusuextra",""}) assert(!check(states));
   assert(check("uusu"));
   assert(p.keep==118 && p.quarantine==16 && p.spent==2);
+  int calls=0,fail=0;
+  auto fetch=[&](const char *path,JsonDocument &response,const JsonDocument *request) {
+    ++calls;
+    assert(!strcmp(path,"/v1/funding/checkstate") && request->size()==1);
+    const auto ids=(*request)["Ys"].as<JsonArrayConst>();
+    assert(ids.size() && ids.size()<=128);
+    if (calls==fail) return false;
+    auto states=response["states"].to<JsonArray>();
+    for (auto id:ids) {
+      auto row=states.add<JsonObject>();
+      row["Y"].set(id);
+      row["state"]=id=="c"?"SPENT":"UNSPENT";
+    }
+    if (fail==-calls) states[0]["state"]="SPENT";
+    return true;
+  };
+  recovery::Plan checked;
+  assert(recovery::checkGroups(doc,groups,checked,fetch) && calls==1 && checked.keep==118);
+  recovery::Groups large=groups;
+  for (int i=0;i<126;i++) large[2].push_back(std::to_string(i));
+  calls=0;
+  assert(recovery::checkGroups(doc,large,checked,fetch) && calls==4 && checked.keep==118);
+  for (int error:{2,4,-3}) {
+    calls=0;
+    fail=error;
+    checked.keep=0;
+    assert(!recovery::checkGroups(doc,large,checked,fetch) && checked.keep==0);
+  }
   rows[0]["Y"]="a";
   assert(!recovery::classify(doc,groups,rows.as<JsonVariantConst>(),p));
   assert(check("uusu"));

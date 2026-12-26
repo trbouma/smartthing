@@ -24,7 +24,7 @@ covers both devices. Existing sessions keep their previous behaviour.
 ## Pilot implementation
 
 A successful Chatterbox settlement saves the answer and change first.
-The panel checks Clear Brazil’s zero-fee split capability and journals
+The panel checks the Clear402 funding offer for a zero-fee split and journals
 the exact active input with a separate random retry key. It verifies the
 pinned mint, CMU, full keyset, amounts and disjoint proofs, then saves
 both outputs together. Only after the reply is on screen can the visitor
@@ -99,8 +99,8 @@ operating balance runs out, preserve the float and stop paid turns.
 ## One credit, one handoff
 
 1. **Prepare.** While online and idle, lock an eligible operating token.
-   Persist the split intent and retry secret before contacting the pinned
-   mint. Verify both outputs and checkpoint them together. Keep the float
+   Persist the split intent and retry secret before calling Clear402 at
+   `POST /v1/funding/split`. Clear402 forwards that key to Clear Brazil. Verify both outputs and checkpoint them together. Keep the float
    outside the active and reserve pool used by Clear402. Exclude every
    held or quarantined proof from consolidation, refills and recovery.
 2. **Offer.** Bind one available token to the saved turn identifier.
@@ -134,7 +134,8 @@ require reconciliation, even across app switches and restarts.
 A prepared token can cross Bluetooth without a live mint connection.
 The receiving phone needs connectivity to secure the notes in its wallet.
 New Chatterbox replies still need Wi-Fi. Mint-assisted splitting also
-requires trust in the mint, which creates both tokens. The device owner
+requires trust in Clear402, which handles the bearer tokens, and in Clear
+Brazil, which creates both outputs. The device owner
 must accept physical loss and copying risks. One claim per turn limits
 dispensing frequency. It does not establish one claim per person.
 

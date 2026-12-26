@@ -1,5 +1,6 @@
 #pragma once
 #include "reserves.h"
+#include "contract.h"
 
 namespace giveaway {
 constexpr char mint[]="https://brazil-mint.safebox.dev";
@@ -22,11 +23,26 @@ inline bool eligible(const JsonDocument &d) {
 inline bool offered(const JsonDocument &d) {
   return eligible(d) && available(d) && d["key"].is<const char*>() && d["float"]["turn"]==d["key"];
 }
+constexpr char splitPath[]="/v1/funding/split";
 inline bool supported(JsonVariantConst info,int amount) {
-  auto ext=info["clear_token_split"];
-  return ext["path"]=="/v1/token/split" && ext["mode"]=="on" && ext["fee"]==0 &&
-    ext["max_input_amount"].is<int>() && ext["max_input_amount"]>=amount &&
-    ext["recovery_seconds"]==86400;
+  auto ext=info["funding"];
+  return amount>=2 && amount<=credit::maxTender && ext["mint"]==mint &&
+    ext["unit"]==unit && ext["keyset_id"]==keyset && ext["split"]==splitPath &&
+    ext["fee"].is<int>() && ext["fee"]==0 &&
+    ext["max_amount"].is<int>() && ext["max_amount"]>=amount &&
+    ext["recovery_seconds"].is<int>() && ext["recovery_seconds"]==86400;
+}
+// Clear402 forwards the original key to the same Clear receipt, even for
+// checkpoints made by firmware that submitted the split directly.
+template<class Send>
+bool replaySplit(const JsonDocument &d,JsonDocument &result,Send send) {
+  const char *token=d["token"],*retry=d["float"]["retry"];
+  if (!token || !*token || !contract::hexKey(retry) || d["amount"]<2 ||
+      d["amount"]>credit::maxTender || available(d) || held(d)) return false;
+  JsonDocument body;
+  body["token"]=token;
+  body["amount"]=1;
+  return !body.overflowed() && send(splitPath,result,&body,retry);
 }
 template<class Validate>
 bool finish(JsonDocument &d,const JsonDocument &r,Validate valid) {

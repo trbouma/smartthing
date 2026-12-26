@@ -49,6 +49,43 @@ inline bool classify(const JsonDocument &doc,const Groups &groups,JsonVariantCon
   return true;
 }
 
+// Keep the full set of submitted and skipped proofs. If a large queue needs
+// multiple reads, recheck the entire result to avoid classifying a swap
+// that settled between pages as a partially spent batch.
+constexpr char statePath[]="/v1/funding/checkstate";
+template<class Fetch>
+bool checkGroups(const JsonDocument &doc,const Groups &groups,Plan &out,Fetch fetch) {
+  constexpr size_t limit=128;
+  size_t count=0;
+  for (const auto &group:groups) count+=group.size();
+  JsonDocument snapshot;
+  auto rows=snapshot.to<JsonArray>();
+  for (unsigned pass=0;pass<(count>limit?2u:1u);++pass) {
+    size_t index=0;
+    JsonDocument request;
+    auto ids=request["Ys"].to<JsonArray>();
+    for (const auto &group:groups) for (const auto &id:group) {
+      if (!ids.add(id)) return false;
+      if (++index<count && ids.size()<limit) continue;
+      JsonDocument response;
+      if (request.overflowed() || !fetch(statePath,response,&request) ||
+          response.overflowed()) return false;
+      auto page=response["states"].as<JsonArrayConst>();
+      if (page.isNull() || page.size()!=ids.size()) return false;
+      for (size_t i=0;i<page.size();++i) {
+        auto row=page[i];
+        if (row["Y"]!=ids[i] || (row["state"]!="SPENT" && row["state"]!="UNSPENT"))
+          return false;
+        if (!pass) {
+          if (!rows.add(row)) return false;
+        } else if (rows[index-page.size()+i]["state"]!=row["state"]) return false;
+      }
+      ids.clear();
+    }
+  }
+  return !snapshot.overflowed() && classify(doc,groups,snapshot.as<JsonVariantConst>(),out);
+}
+
 inline bool prepare(const JsonDocument &doc,const Plan &p,const std::string &key,JsonDocument &next) {
   if (!contract::hexKey(key.c_str()) || doc["key"]==key || !next.set(doc)) return false;
   auto queue=next["reserves"].as<JsonArray>();

@@ -127,8 +127,9 @@ void blockScreen(const blockmonitor::Block &block,const String &mined,const Stri
 }
 
 String floatStatus;
+bool qrLink=false;
 void drawFunds(int balance,int reserve,size_t count,size_t slots,bool room) {
-  frame("Credits",room?"Receive via Bluetooth":"Back",room?"Clear Brazil":"Reserve full");
+  frame("Credits",room?"Receive via Bluetooth":"Back",qrLink?"NEXT  QR +1 credit":room?"Clear Brazil":"Reserve full");
   label(18,70,3,"Active   "+String(balance));
   label(18,115,3,"Reserve  "+String(reserve));
   label(18,166,2,String(count)+" / "+String(slots)+" reserve tokens");

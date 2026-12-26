@@ -1,13 +1,13 @@
 #pragma once
 #include "recovery.h"
 #include "device_store.h"
-#include "gateway.h"
+#include "funding.h"
 #include <mbedtls/ecp.h>
 #include <mbedtls/sha256.h>
 
 namespace recovery {
 // Cashu NUT-00. Validate public compressed point candidates with mbedTLS.
-// Only the even compressed Y goes to the mint, never the secret or signature.
+// Only the even compressed Y goes to Clear402, never the secret or signature.
 inline std::string proofId(const std::string &secret) {
   std::string msg="Secp256k1_HashToCurve_Cashu_"+secret;
   unsigned char seed[36]={}, x[32];
@@ -56,8 +56,6 @@ inline bool check(const JsonDocument &doc,Plan &plan) {
   if (!tender::restore(doc,mask) || !mask ||
       proofId("smartthing-test")!="0241ca3c79a4c9275fe9f32e3eafbe82f3d17f898ff3dcab1979741d5124594506") return false;
   Groups groups;
-  JsonDocument request;
-  auto ids=request["Ys"].to<JsonArray>();
   for (size_t i=0;i<=reserves::list(doc).size();++i) {
     JsonVariantConst item=i?reserves::list(doc)[i-1]:doc.as<JsonVariantConst>();
     std::set<std::string> secrets;
@@ -65,28 +63,14 @@ inline bool check(const JsonDocument &doc,Plan &plan) {
     groups.emplace_back();
     for (const auto &secret:secrets) {
       auto id=proofId(secret);
-      if (id.size()!=66 || !ids.add(id)) return false;
+      if (id.size()!=66) return false;
       groups.back().push_back(id);
       delay(1);
     }
   }
-  String payload;
-  if (request.overflowed() || serializeJson(request,payload)!=measureJson(request) ||
-      !gateway::connect()) return false;
-  request.clear();
-  WiFiClientSecure tls;
-  tls.setCACert(rootCA);
-  HTTPClient http;
-  http.setFollowRedirects(HTTPC_DISABLE_FOLLOW_REDIRECTS);
-  http.setConnectTimeout(10000);
-  http.setTimeout(12000);
-  http.useHTTP10(true);
-  if (!http.begin(tls,"https://brazil-mint.safebox.dev/v1/checkstate")) return false;
-  http.addHeader("Content-Type","application/json");
-  JsonDocument response;
-  bool ok=http.POST(payload)==200 && http.getSize()>0 && http.getSize()<=32768 &&
-          !deserializeJson(response,http.getStream()) && !response.overflowed();
-  http.end();
-  return ok && classify(doc,groups,response["states"],plan);
+  return checkGroups(doc,groups,plan,[](const char *path,JsonDocument &response,
+                                       const JsonDocument *request) {
+    return funding::call(path,response,request);
+  });
 }
 }

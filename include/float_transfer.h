@@ -1,7 +1,7 @@
 #pragma once
 #include "float_policy.h"
 #include "nearby.h"
-#include "gateway.h"
+#include "funding.h"
 
 
 namespace giveaway {
@@ -29,10 +29,10 @@ inline bool restore(const JsonDocument &d,std::set<std::string> &secrets) {
   return available(d) && unhex(f["recipient"]).size()==81 &&
     unhex(f["packet"]).size()==93+strlen(f["note"].as<const char*>());
 }
-inline bool request(const char *url,JsonDocument &response,const JsonDocument *data=nullptr,
-                    const char *retry=nullptr) {
+// OakGate confirms delivery of Bluetooth ciphertext using only a ticket and digest.
+inline bool receipt(JsonDocument &response,const JsonDocument &data) {
   String body;
-  if (data && (data->overflowed() || serializeJson(*data,body)!=measureJson(*data))) return false;
+  if (data.overflowed() || serializeJson(data,body)!=measureJson(data)) return false;
   if (!gateway::connect()) return false;
   WiFiClientSecure tls;
   tls.setCACert(rootCA);
@@ -41,10 +41,9 @@ inline bool request(const char *url,JsonDocument &response,const JsonDocument *d
   http.setConnectTimeout(10000);
   http.setTimeout(15000);
   http.useHTTP10(true);
-  if (!http.begin(tls,url)) return false;
-  if (retry) http.addHeader("Idempotency-Key",retry);
-  if (data) http.addHeader("Content-Type","application/json");
-  int status=data?http.POST(body):http.GET();
+  if (!http.begin(tls,"https://oakgate.safebox.dev/float/receipt")) return false;
+  http.addHeader("Content-Type","application/json");
+  int status=http.POST(body);
   bool ok=status==200 && http.getSize()>0 && http.getSize()<=32768 &&
     !deserializeJson(response,http.getStream()) && !response.overflowed();
   http.end();
@@ -55,7 +54,7 @@ inline bool confirmed(const JsonDocument &d) {
   JsonDocument body,result;
   body["ticket"]=std::string(d["float"]["recipient"].as<const char*>(),32);
   body["digest"]=nearby::fingerprint((const uint8_t*)bytes.data(),bytes.size(),32);
-  return request("https://oakgate.safebox.dev/float/receipt",result,&body) &&
+  return receipt(result,body) &&
     result["confirmed"].is<bool>() && result["confirmed"]==true;
 }
 // The input remains the active token until both replacements are durable.
@@ -67,18 +66,18 @@ inline Result prepare(JsonDocument &d,device::Store &store) {
     if (!available(d)) {
       JsonDocument info;
       if (measureJson(d)>19000 ||
-          !request("https://brazil-mint.safebox.dev/v1/info",info) ||
+          !funding::call("/info",info) ||
           !supported(info,d["amount"])) return Result::Saved;
       d["float"]["retry"]=device::randomId();
       if (!contract::hexKey(d["float"]["retry"]) || !store.save(d)) return Result::Storage;
     }
   }
   if (pending(d)) {
-    JsonDocument body,result;
-    body["token"]=d["token"];
-    body["amount"]=1;
-    if (!request("https://brazil-mint.safebox.dev/v1/token/split",result,&body,d["float"]["retry"]))
-      return Result::Retry;
+    JsonDocument result;
+    if (!replaySplit(d,result,[](const char *path,JsonDocument &reply,
+                                const JsonDocument *body,const char *key) {
+      return funding::call(path,reply,body,key);
+    })) return Result::Retry;
     std::set<std::string> secrets;
     auto valid=[&](const char *t,int n){return device::validToken(t,n,&secrets);};
     if (!valid(d["token"],d["amount"])) return Result::Storage;

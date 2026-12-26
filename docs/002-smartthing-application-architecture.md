@@ -31,7 +31,7 @@ The separate `crowpanel-check` environment builds [a hardware diagnostic](../src
 | Development computer | [Poetry configuration](../pyproject.toml), [PlatformIO configuration](../platformio.ini), [flash.py](../tools/flash.py) | Manage host tools, compile C++ for the ESP32-S3 and install the board image over USB. |
 | Provisioning computer | [load.py](../tools/load.py), [targets.py](../tools/targets.py), [journal.py](../tools/journal.py) | Identify the running firmware, confirm the action and configure the device. In tethered mode the computer also maintains the encrypted payment journal. |
 | ESP32-S3 | [main.cpp](../src/main.cpp), [panel.h](../include/panel.h), [device_store.h](../include/device_store.h) | Run the active mode, handle input, draw the screen and recover standalone state. |
-| External services | [Clear402 client](../include/gateway.h), [public block client](../include/block_feed.h) on the device | Clear402 arranges remote inference and returns receipts and change. Block Monitor reads public Bitcoin data directly from mempool.space. |
+| External services | [Clear402 client](../include/gateway.h), [funding client](../include/funding.h), [public block client](../include/block_feed.h) on the device | Clear402 handles inference, change, QR deposits, token splitting and proof status. OakGate confirms Bluetooth delivery. Block Monitor reads public Bitcoin data directly from mempool.space. |
 
 In standalone mode the computer can disconnect after provisioning. The device
 still needs power and Wi-Fi for network requests. Model inference runs

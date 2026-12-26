@@ -668,6 +668,64 @@ clang++ -std=c++17 -Iinclude -I.pio/libdeps/smartthing/ArduinoJson/src tests/ten
 
 See [Clear402 chat payments](https://trbouma.github.io/clear402/api-reference/chat-completions/).
 
+## Payment connections
+
+Both boards use [Clear402](https://compute.safebox.dev) for online payments.
+The mint URL, unit and keyset in the firmware identify which credits the
+board accepts. They never select a network destination.
+
+| Action | Clear402 path |
+| --- | --- |
+| Discover funding terms | `GET /info` |
+| Request a one-credit QR on CrowPanel | `POST /v1/funding/quote` |
+| Monitor the saved request | `GET /v1/funding/quote/{quote}` |
+| Collect the paid token | `POST /v1/funding/claim` |
+| Prepare one Float credit | `POST /v1/funding/split` |
+| Check proof IDs during recovery | `POST /v1/funding/checkstate` |
+
+Inference and briefing purchases still use their existing Clear402 endpoints
+and save verified change directly. There is no extra refresh or swap.
+Bluetooth transfers stay local. For Float delivery confirmation the panel
+sends OakGate only the ticket and encrypted packet digest. Block Monitor
+continues to fetch public Bitcoin data independently.
+
+Clear402 sees the token during a split. An interrupted split retains the
+same input and retry key, including a split saved by earlier firmware.
+Resume within the original 24-hour window. If the gateway is unavailable,
+keep the pending payment and restore connectivity. The board has no direct
+mint fallback.
+
+## One-credit QR top-up on CrowPanel (prototype)
+
+This is an incoming payment to the device. The Float gives a credit in
+the opposite direction. If the panel cannot obtain a valid request,
+it shows **QR unavailable**. Bluetooth remains available until a QR
+request is saved.
+
+1. On an idle, Wi-Fi provisioned standalone CrowPanel press **MENU**.
+   **OK** starts Bluetooth as before. **NEXT** requests **one Clear Brazil
+   Inference Credit** when there is room and no conflicting payment.
+2. When a QR appears, use **Scan** in OakGate. Check the amount, mint and
+   credit program and approve once. The public QR contains the payment
+   request. The private claim credential stays on the board.
+3. Wait for confirmation. **EXIT** hides the QR without cancelling it.
+   The device monitors the same request until Clear402 confirms settlement
+   or expiry. Scheduled turns and other top-ups pause during this time.
+4. After a successful claim the board restarts. Check the total with
+   **MENU**. The credit becomes a reserve when already funded or the
+   active token when empty. It does not increase the Float giveaway budget.
+
+A pending QR uses encrypted session envelope 7. Keep the device on its
+configured Wi-Fi. After an interruption it checks the saved quote and
+retries the same claim. Do not pay again, erase storage or downgrade
+firmware while a request is unresolved. An e-paper image can remain visible
+without power. Scan only a fresh request on a powered display.
+
+The pilot pins the Clear Brazil receiver, relay, canonical single-use
+request format and credit identity. A different mint profile requires
+review. Only the public request goes on screen. Clear402 and Clear handle
+the incoming token. Physical extraction of device flash remains a risk.
+
 ## Top up from OakGate over Bluetooth
 
 The Android wallet 0.7 pilot can deliver one already-issued Clear Brazil
@@ -764,8 +822,10 @@ commands, install the recovery build once with
 only on the suspended **Recover** screen with reserves. This preserves
 the partition and verifies its checksum. Never use `--first-install` here.
 
-The board sends public proof IDs to Clear Brazil over HTTPS. Checking them
-together can link the tokens at the mint. No bearer tokens go to the Mac.
+The board sends public proof IDs to Clear402 over HTTPS. Clear402 and
+Clear Brazil can link IDs checked together. No bearer tokens go to the Mac
+or into this status check. Above 128 IDs, the board checks multiple pages
+twice and requires consistent results before allowing recovery.
 Recovery requires both a fully spent token and a fully unspent token among
 the submitted inputs. An atomic swap cannot have consumed that combination.
 Any pending, partially spent, unknown or incomplete result, or a spent
