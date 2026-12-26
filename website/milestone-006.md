@@ -1,17 +1,20 @@
 ---
 title: Standalone Bluetooth Point of Sale
-description: See how a pocket-sized Waveshare terminal collected one Inference Credit from OakGate and saved it on the device.
+description: Follow two one-credit sales from a pocket-sized Waveshare terminal into an OakGate wallet in one Bluetooth sweep.
 ---
 
 # 006 — Standalone Bluetooth Point of Sale
 
-**The camera struggled to read the tiny screen. The phone could still ask
-the terminal what to pay.**
+**Two sales. Two credits on the terminal. One transfer to the wallet.**
 
-Our first attempt used a QR code on a 1.8-inch display. Even when the code
-filled the screen, the camera had trouble picking out the fine detail.
-So we gave the phone a second way to read the same request. We tried it
-with a Waveshare terminal and an Android phone running OakGate Wallet 0.10.
+Imagine running a small stall. Customers pay one credit at a time. You
+want to put the proceeds in your wallet when you close up, without
+keeping your phone at the counter all day. That’s what we tested with
+a pocket-sized Waveshare terminal and OakGate.
+
+The first hurdle was the screen. At 1.8 inches, the QR code was hard
+for the phone’s camera to read. Bluetooth let the customer pick up the
+same request without using the camera.
 
 ## One credit at the counter
 
@@ -48,24 +51,41 @@ If the codes differ, cancel. If Bluetooth is unavailable, scan the same
 QR code with the camera. Once you’ve approved a payment, let the terminal
 finish checking it. **Don’t pay a second time if the connection drops.**
 
-## Where did the credit go?
+## At closing time, sweep the credits
 
-On 26 December 2026, the terminal went from **zero stored credits to one**.
-It had no payment left to collect. Clear Brazil also showed a one-credit
-request marked **claimed**. We checked the terminal’s count without
-copying the credit off the device.
+A **sweep** moves all the credits saved on the terminal into your wallet
+in one go. This time you’re receiving credits, so start on OakGate’s
+**Receive** page.
 
-Bluetooth carries the request. The payer authorizes the transfer in
-OakGate. The terminal uses Wi-Fi to collect a digital token directly from
-Clear Brazil, the service that issues the credits. No computer has to stay
-connected, and the terminal needs no wallet app of its own.
+1. Tap **Sweep Credits** on the Waveshare. In OakGate Wallet 0.11, choose
+   **Receive → Receive via Bluetooth → Connect to SmartThing**.
+2. Check the total and compare the **16 characters** on both screens.
+   If they match, tap **Codes match - Send all** on the terminal and
+   **Codes match · Receive** on the phone.
+3. Return to OakGate and check the deposit. The terminal checks with
+   Clear Brazil over Wi-Fi before clearing the original credits.
 
-!!! note "Before trying the pilot"
-    The original pilot collected up to 32 one-credit payments. The newer
-    [Sweep Credits build](https://github.com/trbouma/smartthing#sweep-credits-to-oakgate)
-    adds a way to move them together to OakGate Wallet 0.11. The live test
-    above covered collection only. Keep the terminal in your possession.
-    Anyone holding it can start a sweep.
+## What happened in the live test?
+
+On 26 December 2026, we watched the first payment take the terminal from
+zero to one credit. By the time we installed the sweep update, it held
+two. Both survived the update and restart.
+
+| Where we checked | What we found after the sweep |
+| --- | --- |
+| OakGate wallet | **2 Inference Credits received** in one collection |
+| Clear Brazil | Two one-credit tokens exchanged for one two-credit token, with **no fee** |
+| Waveshare terminal | **0 credits left** and no payment pending |
+
+Bluetooth did two different jobs. At checkout it carried a public payment
+request. At closing time it carried the encrypted credits themselves.
+The terminal talks directly to Clear Brazil over Wi-Fi. It can operate
+without a wallet app or a computer beside it.
+
+!!! note "Keep the terminal with you"
+    Anyone holding the terminal can start a sweep. It stores up to 32
+    one-credit payments. If a transfer is interrupted, use the same wallet
+    to finish it. Check OakGate for the deposit before starting another sale.
 
 [Set up a Waveshare POS](https://github.com/trbouma/smartthing#waveshare-pos) ·
 [Compare a CrowPanel top-up](milestone-005.md) ·

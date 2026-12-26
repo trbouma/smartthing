@@ -1,15 +1,26 @@
 # 006 — Standalone Bluetooth Point of Sale
 
-**26 December 2026 · Live Waveshare ESP32-S3 pilot · OakGate Wallet 0.10 · Clear Brazil**
+**26 December 2026 · Live Waveshare ESP32-S3 pilot · OakGate Wallet 0.10 and 0.11 · Clear Brazil**
 
 [Visitor overview](../website/milestone-006.md) · [Install the POS](../README.md#waveshare-pos) · [005 — QR Top-Ups](005-qr-top-ups-and-the-clear402-funding-gateway.md)
 
-**A device can collect a payment and keep the credit itself.** A Waveshare
-1.8-inch AMOLED terminal requested one Inference Credit. The payer selected
-the request over Bluetooth and approved it in OakGate. The terminal claimed
-a bearer token directly from Clear Brazil over Wi-Fi and saved it in flash.
+**A terminal can collect credits one sale at a time and transfer the
+day’s proceeds to a wallet in one operation.** We demonstrated this on a
+1.8-inch Waveshare AMOLED terminal. It held two one-credit receipts across
+a firmware upgrade, swept both to OakGate over Bluetooth and returned to
+zero with no payment pending.
 
-## What the live test established
+## Live results
+
+| Checkpoint | Evidence |
+| --- | --- |
+| First verified sale | The POS count rose from 0 to 1. Clear Brazil recorded a claimed one-credit request. |
+| Local storage | The POS reported 2 credits before and after installing the sweep firmware. Its recovery partition checksum was unchanged. |
+| Wallet collection | OakGate recorded a completed 2-credit collection with no other collection pending for the wallet. |
+| Mint settlement | Clear Brazil spent two 1-credit proofs and signed one 2-credit replacement. The full value reached the wallet. |
+| Final device check | The Waveshare reported 0 stored credits, no pending request and Wi-Fi connected. |
+
+### Collection with Wallet 0.10
 
 We installed [SmartThing 8e7a2fa](https://github.com/trbouma/smartthing/commit/8e7a2fa)
 on a Waveshare V1 and [OakGate Wallet 0.10](https://github.com/trbouma/oakgate/commit/b95faa7)
@@ -32,8 +43,30 @@ the phone used Bluetooth or the camera.
 The USB status command reports a count without exposing the tokens or quote
 ID. The mint record and balance change agree, but we could not join them
 by ID. The firmware commits and reads back the saved data before displaying
-**Payment received**. We did not restart the board after this payment or
-spend the receipt.
+**Payment received**. The later upgrade provided a separate check that
+the accumulated balance survived a restart.
+
+### Sweep with Wallet 0.11
+
+We upgraded the same terminal to [SmartThing 698faa1](https://github.com/trbouma/smartthing/commit/698faa1)
+and the Samsung to [OakGate Wallet 0.11](https://github.com/trbouma/oakgate/commit/45b8e4d).
+The operator used **Sweep Credits** to send the entire balance in one
+Bluetooth session. We checked three independent records on 26 December 2026.
+
+- **OakGate on Beelink.** The collection ticket opened at **20:46:49 UTC**.
+  The completed receipt recorded two Inference Credits and a delivery
+  digest. OakGate retained neither the private ticket key nor the encrypted
+  packet in the completed receipt.
+- **Clear Brazil.** At **20:47:11 UTC**, the mint logged one swap for two
+  Inference Credits. It marked two one-credit inputs spent and signed one
+  two-credit output. The difference was **zero credits in fees**.
+- **Waveshare.** A subsequent read-only USB check returned **0 stored
+  credits** and **no pending request**. The POS was connected to Wi-Fi.
+
+The 22 seconds between ticket creation and the swap include operator
+interaction. They do not measure Bluetooth transfer speed. The checks
+agree on amount and sequence. They do not establish a shared transaction
+identifier across the terminal, wallet and mint.
 
 ## Why Bluetooth
 
@@ -44,9 +77,9 @@ quote, one payment review and one claim.
 
 | Participant | Responsibility |
 | --- | --- |
-| Waveshare POS | Ask for a quote, show it, check its status and store the claimed token. |
-| OakGate Wallet | Read the request, let the payer review it and send the approved payment. |
-| Clear Brazil | Receive the payment through the mint’s inbox and return a recoverable token to the authorized claimant. |
+| Waveshare POS | Collect and store each token, then release the batch to the selected wallet and check its proof states. |
+| OakGate Wallet | Authorize the payer’s transfer at checkout. On collection, validate and redeem the operator’s batch. |
+| Clear Brazil | Handle payment requests, issue claim receipts, swap the collected proofs and report their status. |
 
 Unlike the [CrowPanel top-up in 005](005-qr-top-ups-and-the-clear402-funding-gateway.md),
 this dedicated build talks only to [Clear Brazil](https://brazil-mint.safebox.dev)
@@ -84,15 +117,49 @@ quote ID followed by a four-byte unsigned Unix expiry in network byte order.
 The comparison code is the first eight hexadecimal characters of SHA-256
 over the exact QR text. It helps distinguish nearby requests. It does not
 authenticate the merchant or prove payment. Nearby readers can see the
-request. Neither the claim secret nor a spendable token travels over BLE.
+request. The checkout service exposes only public request data.
+The separate sweep service carries encrypted bearer tokens.
+
+## From saved receipts to a wallet balance
+
+1. **Check the till.** With no sale pending, the operator selects
+   [Sweep Credits](../README.md#sweep-credits-to-oakgate). The POS derives
+   public proof IDs locally and sends them to Clear Brazil’s
+   `POST /v1/checkstate`. Every saved proof must be unspent to begin.
+2. **Select the recipient.** OakGate supplies a collection ticket and
+   public key. The operator compares the amount and the **16-character**
+   code on both screens. The [sweep firmware](../include/pos_sweep.h)
+   saves a binding to that ticket before releasing the encrypted batch.
+   New sales pause while the batch is reserved.
+3. **Redeem together.** Android reassembles the encrypted frames. The
+   [OakGate receiver](https://github.com/trbouma/oakgate/blob/45b8e4d/app/float_receive.py)
+   validates the mint, credit unit, keyset and one-credit denomination of
+   every receipt. It rejects duplicate proofs and passes the batch to
+   Acorn for a single recoverable swap.
+4. **Reconcile.** The POS clears its saved receipts only when the mint
+   returns the complete expected set of IDs, each marked `SPENT`. This
+   proves the originals can no longer be spent. OakGate’s completed
+   receipt confirms the wallet deposit. Bluetooth delivery alone proves neither.
+
+If interrupted, reopen **Receive via Bluetooth** in the same wallet.
+The phone may already have the encrypted delivery. The POS retains the
+reservation across a restart. Use **Check mint** to check settlement or
+**Resume Sweep** with the original ticket if another transfer is needed.
+Mixed, missing or pending results leave the receipts in place. Preserve
+both devices if the original ticket is lost or the balances disagree.
 
 ## Limits of the pilot
 
-The [POS firmware](../src/pos.cpp) receives one Inference Credit per sale.
-It stops at 32 receipts or earlier if storage is tight. It cannot export,
-spend or cash out receipts. A bearer token gives its holder spending power,
-so protect the board. Its encryption key is on the device and erasing the
-partition can destroy the balance. Keep the terminal powered during recovery.
+The [POS firmware](../src/pos.cpp) accepts one Inference Credit per sale
+and holds up to 32 receipts, subject to storage space. The live sweep
+covered two credits. Sweeping moves the entire balance to OakGate.
+There is no partial withdrawal or fiat cash-out.
+
+Keep the terminal in the operator’s possession. Anyone holding it can
+initiate a sweep to a compatible wallet. The comparison code helps select
+the intended phone. There is no operator PIN or permanent wallet pairing.
+The encryption key lives on the device and erasing the partition can
+destroy the credits.
 
 To inspect the count and pending status over USB without exporting funds,
 run `poetry run python tools/pos.py` from the repository.
