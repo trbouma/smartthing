@@ -30,6 +30,11 @@ follows two one-credit payments through local storage on a Waveshare
 ESP32-S3 and one Bluetooth sweep into OakGate Wallet 0.11.
 [Read the overview](website/milestone-006.md).
 
+[007 — Ephemeral API Keys for Funded Things](docs/007-ephemeral-api-keys-for-funded-things.md)
+proposes giving the device a spending key while the owner keeps a separate
+Recovery Key to reclaim unused credits.
+[Read the overview](website/milestone-007.md).
+
 ## SmartThing app library
 
 The [Waveshare POS](#waveshare-pos) is a separate build that collects and sweeps credits.

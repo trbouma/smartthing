@@ -53,6 +53,15 @@ At zero credits, purchases stop. Bring the phone back to add more. You can also 
 </div>
 </div>
 
+## Can you take back a device’s allowance?
+
+We’re exploring a way to let a display buy AI replies while you keep
+the key that can withdraw its unused credits. Someone who copies the
+display’s key could spend the whole allowance on replies, but couldn’t
+transfer those credits to a wallet.
+
+[Explore 007 — Ephemeral API Keys for Funded Things](milestone-007.md)
+
 ## A pocket-sized point of sale
 
 The Waveshare collected two one-credit payments and kept them through
